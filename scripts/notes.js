@@ -48,6 +48,8 @@ import {
   SECTION_ORDER,
   alwaysVisibleSections,
   bucketFor,
+  isSectionLimited,
+  limitSection,
   newItemForSection,
 } from "./note-sections.js";
 import { startStage } from "./onboarding.js";
@@ -1604,7 +1606,83 @@ function _renderSection(key, items) {
 
   // Kliki obsługiwane przez delegację na #notesList
   notesList.appendChild(row);
-  if (!isCollapsed) items.forEach(_renderNoteItem);
+  if (isCollapsed) return;
+
+  if (!isSectionLimited(key, state)) {
+    items.forEach(_renderNoteItem);
+    return;
+  }
+  const expanded = _expandedSections.has(key);
+  const { shown, hidden } = limitSection(items, {
+    expanded,
+    // "Zakończone" są ułożone od najnowszych i gwiazdka niczego tam już
+    // nie wyróżnia, więc zostaje tylko wpis otwarty w edytorze
+    keep: (n) =>
+      n.id === state.activeId ||
+      (key !== "done" && (!!n.important || state.focusIds.includes(n.id))),
+  });
+  shown.forEach(_renderNoteItem);
+  if (hidden > 0) {
+    notesList.appendChild(
+      _sectionMoreButton(key, t("section_showMore", [String(hidden)]), false),
+    );
+  } else if (expanded && limitSection(items).hidden > 0) {
+    // Zwinąć z powrotem da się tylko sekcję, która bez tego byłaby ucięta
+    notesList.appendChild(_sectionMoreButton(key, t("section_showLess"), true));
+  }
+}
+
+/**
+ * Sekcje rozwinięte przyciskiem "Pokaż jeszcze N". Tylko w pamięci: po
+ * ponownym otwarciu panelu lista znów jest krótka.
+ * @type {Set<string>}
+ */
+const _expandedSections = new Set();
+
+/**
+ * @param {string} key sekcja
+ * @param {string} label
+ * @param {boolean} expanded
+ * @returns {HTMLButtonElement}
+ */
+function _sectionMoreButton(key, label, expanded) {
+  const btn = /** @type {HTMLButtonElement} */ (_el("button", "section-more", label));
+  btn.type = "button";
+  btn.dataset.moreInSection = key;
+  btn.setAttribute("aria-expanded", String(expanded));
+  return btn;
+}
+
+/**
+ * Rozwija albo zwija resztę sekcji. Fokus z klawiatury idzie za akcją: po
+ * rozwinięciu na pierwszy odsłonięty wiersz, po zwinięciu z powrotem na
+ * przycisk. Po kliknięciu myszą nie ma czego przenosić.
+ * @param {HTMLElement} btn
+ */
+function _toggleSectionMore(btn) {
+  const key = btn.dataset.moreInSection ?? "";
+  const viaKeyboard = btn.matches(":focus-visible");
+  const lastShown = /** @type {HTMLElement|null} */ (btn.previousElementSibling);
+  const lastShownId = lastShown?.dataset.id;
+
+  if (_expandedSections.has(key)) _expandedSections.delete(key);
+  else _expandedSections.add(key);
+  renderList();
+  if (!viaKeyboard) return;
+
+  /** @type {Element|null|undefined} */
+  let target = null;
+  if (_expandedSections.has(key) && lastShownId) {
+    target = notesList.querySelector(
+      `.note-item[data-id="${CSS.escape(lastShownId)}"]`,
+    )?.nextElementSibling;
+  }
+  if (!target?.classList.contains("note-item")) {
+    target = notesList.querySelector(
+      `.section-more[data-more-in-section="${CSS.escape(key)}"]`,
+    );
+  }
+  /** @type {HTMLElement|null} */ (target)?.focus();
 }
 
 /** @param {string} key */
@@ -1862,7 +1940,13 @@ notesList.addEventListener("click", (e) => {
     return;
   }
 
-  const item = /** @type {HTMLElement|null} */ (_target(e)?.closest(".note-item"));
+  const more = /** @type {HTMLElement|null} */ (_target(e)?.closest(".section-more"));
+  if (more) {
+    _toggleSectionMore(more);
+    return;
+  }
+
+  const item =/** @type {HTMLElement|null} */ (_target(e)?.closest(".note-item"));
   if (!item?.dataset.id) return;
   const id = item.dataset.id;
 

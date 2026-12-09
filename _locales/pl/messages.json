@@ -1897,6 +1897,18 @@
   "section_add_later": {
     "message": "Nowe zadanie na później"
   },
+  "section_showMore": {
+    "message": "Pokaż jeszcze $COUNT$",
+    "placeholders": {
+      "count": {
+        "content": "$1",
+        "example": "23"
+      }
+    }
+  },
+  "section_showLess": {
+    "message": "Pokaż mniej"
+  },
   "panel_previewIcon_label": {
     "message": "Ikona podglądu na liście"
   },

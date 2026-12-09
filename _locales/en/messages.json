@@ -1897,6 +1897,18 @@
   "section_add_later": {
     "message": "New task for later"
   },
+  "section_showMore": {
+    "message": "Show $COUNT$ more",
+    "placeholders": {
+      "count": {
+        "content": "$1",
+        "example": "23"
+      }
+    }
+  },
+  "section_showLess": {
+    "message": "Show less"
+  },
   "panel_previewIcon_label": {
     "message": "Preview icon in the list"
   },

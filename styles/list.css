@@ -641,6 +641,32 @@ html[data-section-add="hover"]
   opacity: 0;
 }
 
+/* "Pokaż jeszcze N" pod uciętą sekcją (notes.js: _renderSection). Wygląda
+   jak cichy wiersz listy, nie jak przycisk akcji: ma nie konkurować z
+   wpisami nad nim. */
+.section-more {
+  display: block;
+  width: 100%;
+  min-height: var(--target);
+  padding: 4px 10px;
+  border: none;
+  border-bottom: 1px solid var(--border);
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color var(--transition),
+    color var(--transition);
+}
+.section-more:hover,
+.section-more:focus-visible {
+  background: var(--surface-hover, var(--surface));
+  color: var(--text);
+}
+
 /* Section headers */
 .section-header--focus {
   background: var(--gold-bg);
