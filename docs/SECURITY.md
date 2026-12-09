@@ -92,7 +92,8 @@ Notatki to HTML, więc główną klasą ryzyka jest wstrzyknięcie skryptu
 3. **CSP** — nawet gdyby coś przeszło przez sanityzację, przeglądarka nie
    wykona skryptu inline ani handlera zdarzenia.
 4. **Limity** (ochrona przed zawieszeniem przeglądarki): treść 50 KB,
-   tytuł 200 znaków, wklejka 200 KB, import 2000 notatek / 500 tagów,
+   tytuł 200 znaków, wklejka 200 KB, plik importu 5 MB, import 2000
+   notatek / 500 tagów,
    głębokość zagnieżdżenia 60.
 
 Komunikacja wewnętrzna (popup → tło) przyjmuje wiadomości wyłącznie od

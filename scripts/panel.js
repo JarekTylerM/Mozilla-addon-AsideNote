@@ -924,7 +924,16 @@ export function initDataActions() {
 
 /* ── Storage usage ─────────────────────────────── */
 
-const STORAGE_QUOTA = 5 * 1024 * 1024; // 5 MB — standardowy limit MV2
+/* Budżet własny wtyczki, nie limit przeglądarki: przeglądarki mają różne
+   limity storage.local, a zapis ich nie sprawdza. Pasek zajętości liczy
+   względem tej wartości, bo powyżej niej kopia zapasowa przestaje być
+   odtwarzalna — patrz MAX_IMPORT_FILE_BYTES. */
+const STORAGE_BUDGET = 5 * 1024 * 1024;
+
+/* Największy plik przyjmowany przez import. Równy budżetowi: dopóki dane
+   mieszczą się w budżecie, ich eksport da się wczytać z powrotem. Zmiana
+   jednej z tych wartości bez drugiej rozjeżdża pasek z importem. */
+const MAX_IMPORT_FILE_BYTES = STORAGE_BUDGET;
 
 /** @param {number} bytes */
 function _fmtBytes(bytes) {
@@ -958,8 +967,8 @@ export async function updateStorageUsage() {
 
   try {
     const used = await _getStorageBytes();
-    const free = Math.max(0, STORAGE_QUOTA - used);
-    const pct = Math.min(100, (used / STORAGE_QUOTA) * 100);
+    const free = Math.max(0, STORAGE_BUDGET - used);
+    const pct = Math.min(100, (used / STORAGE_BUDGET) * 100);
 
     const level = pct > 80 ? "danger" : pct > 55 ? "warn" : "";
 
@@ -967,11 +976,16 @@ export async function updateStorageUsage() {
     bar.className =
       "storage-usage__bar" + (level ? ` storage-usage__bar--${level}` : "");
 
-    label.textContent = t("storage_usage_label", [
-      _fmtBytes(used),
-      _fmtBytes(STORAGE_QUOTA),
-      _fmtBytes(free),
-    ]);
+    // Ponad budżetem "wolne: 0 B" nic nie mówi — ważna jest konsekwencja:
+    // eksport takich danych przekroczy limit pliku importu
+    label.textContent =
+      used > STORAGE_BUDGET
+        ? t("storage_usage_over", [_fmtBytes(used), _fmtBytes(STORAGE_BUDGET)])
+        : t("storage_usage_label", [
+            _fmtBytes(used),
+            _fmtBytes(STORAGE_BUDGET),
+            _fmtBytes(free),
+          ]);
     label.className =
       "storage-usage__label" + (level ? ` storage-usage__label--${level}` : "");
   } catch {
@@ -1033,7 +1047,7 @@ function _importData(file) {
 
   // Limit rozmiaru pliku — 5 MB to dużo nawet dla pełnych eksportów.
   // Chroni przed wyczerpaniem pamięci przy próbie wczytania monstrualnego JSON.
-  if (file.size > STORAGE_QUOTA) {
+  if (file.size > MAX_IMPORT_FILE_BYTES) {
     _showImportFeedback(t("import_error_fileTooLarge"), "error");
     return;
   }
@@ -1823,9 +1837,17 @@ export function renderDeletedNotes() {
         : preview
       : t("note_preview_empty");
 
-    info.innerHTML = `<span class="deleted-item__icon ${iconClass}"></span>
-      <span class="deleted-item__title">${_esc(title)}</span>
-      <span class="deleted-item__ago">${_esc(ago)}</span>`;
+    // Tytuł pochodzi od użytkownika (także z importu), więc trafia do DOM
+    // jako tekst, nie jako HTML — pilnuje tego tests/security-surface.test.mjs
+    const icon = document.createElement("span");
+    icon.className = `deleted-item__icon ${iconClass}`;
+    const titleEl = document.createElement("span");
+    titleEl.className = "deleted-item__title";
+    titleEl.textContent = title;
+    const agoEl = document.createElement("span");
+    agoEl.className = "deleted-item__ago";
+    agoEl.textContent = ago;
+    info.append(icon, titleEl, agoEl);
 
     const previewEl = document.createElement("div");
     previewEl.className = "deleted-item__preview";
@@ -1905,16 +1927,6 @@ function _timeAgo(ts) {
   if (sec < 30 * 86400)
     return t("timeAgo_days", [String(Math.floor(sec / 86400))]);
   return new Date(ts).toLocaleDateString();
-}
-
-/** @param {string} s */
-function _esc(s) {
-  return String(s)
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
 }
 
 /**

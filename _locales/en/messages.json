@@ -1457,6 +1457,17 @@
       }
     }
   },
+  "storage_usage_over": {
+    "message": "$USED$ used, over the recommended $BUDGET$. A backup this large cannot be imported.",
+    "placeholders": {
+      "used": {
+        "content": "$1"
+      },
+      "budget": {
+        "content": "$2"
+      }
+    }
+  },
   "storage_usage_unavailable": {
     "message": "Storage info unavailable"
   },

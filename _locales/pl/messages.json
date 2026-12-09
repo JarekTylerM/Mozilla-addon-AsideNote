@@ -1457,6 +1457,17 @@
       }
     }
   },
+  "storage_usage_over": {
+    "message": "Zajęte $USED$, ponad zalecane $BUDGET$. Tak dużej kopii zapasowej nie da się zaimportować.",
+    "placeholders": {
+      "used": {
+        "content": "$1"
+      },
+      "budget": {
+        "content": "$2"
+      }
+    }
+  },
   "storage_usage_unavailable": {
     "message": "Brak danych o zajętości"
   },
