@@ -125,4 +125,43 @@ test('importy tylko lokalne (bez zdalnych modułów)', () => {
   expect(offenders(/(?:import|from)\s*\(?\s*['"`](?!\.{1,2}\/)/)).toEqual([]);
 });
 
+/* Notatki to HTML od użytkownika, więc każde przypisanie do innerHTML jest
+   miejscem, w którym wstrzyknięcie mogłoby się udać. Stałe napisy
+   (innerHTML = '<br>') są bezpieczne z definicji. Każde inne przypisanie
+   musi być na liście niżej — z powodem, dla którego jest bezpieczne. Nowe
+   miejsce robi suite czerwonym, dopóki ktoś go nie przejrzy i nie dopisze.
+   Dane użytkownika wstawiamy przez textContent i API DOM. */
+const REVIEWED_HTML_SINKS = [
+  // treść notatki przepuszczona przez sanitizeHTML
+  'scripts/notes.js: editor.innerHTML = sanitizeHTML(note.content || "")',
+  // migawka cofania: wcześniejsza zawartość tego samego edytora
+  'scripts/undo.js: editor.innerHTML = snapshot.html',
+  // bezwładny <template>: nic się nie wykonuje, a węzły przechodzą dalej
+  // przez sanityzację wklejki (editor-paste-insert.js: _takeNodes)
+  'scripts/editor-paste-insert.js: tpl.innerHTML = content',
+  // przenoszenie zawartości między blokami tego samego edytora
+  "scripts/editor-toolbar.js: li.innerHTML = block.innerHTML || '<br>'",
+  String.raw`scripts/editor.js: code2.innerHTML = code2.innerHTML.replace(/(<br\s*\/?>){2,}\s*$/, '')`,
+];
+
+test('innerHTML dostaje tylko stałe napisy albo przejrzane źródła', () => {
+  const found = [];
+  for (const { name, src } of SOURCES) {
+    const code = stripComments(src);
+    // Lewa strona bywa dowolnym wyrażeniem (el.querySelector(…).innerHTML),
+    // więc łapiemy samo ".innerHTML =" / "+=", a nazwę bierzemy tylko do opisu
+    for (const m of code.matchAll(/([\w.$\]\[]*)\.innerHTML\s*\+?=(?!=)\s*([^;\n]*)/g)) {
+      const rhs = m[2].trim();
+      if (/^(['"])[^'"`$]*\1$/.test(rhs)) continue; // stały napis
+      found.push(`${name}: ${m[1]}.innerHTML = ${rhs}`);
+    }
+  }
+  expect(found.sort()).toEqual([...REVIEWED_HTML_SINKS].sort());
+});
+
+test('kod nie wstawia HTML innymi drogami', () => {
+  // ['innerHTML'] to ta sama właściwość zapisana tak, żeby ominąć test wyżej
+  expect(offenders(/insertAdjacentHTML|\.outerHTML\s*\+?=|\[\s*['"`](?:inner|outer)HTML['"`]\s*\]|document\.write(?:ln)?\s*\(|createContextualFragment|setHTMLUnsafe/)).toEqual([]);
+});
+
 await results();

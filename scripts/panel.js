@@ -22,6 +22,7 @@ import {
   restoreDeletedNote,
   setPinnedActions,
 } from "./notes.js";
+import { splitOldTrash, TRASH_OLD_DAYS } from "./notes-trash.js";
 import { normalizePinnedActions } from "./note-menu.js";
 import {
   saveNotes,
@@ -920,11 +921,26 @@ export function initDataActions() {
   document
     .getElementById("deleted-empty-btn")
     ?.addEventListener("click", _emptyDeletedNotes);
+  document
+    .getElementById("deleted-old-btn")
+    ?.addEventListener("click", _removeOldDeletedNotes);
 }
 
 /* ── Storage usage ─────────────────────────────── */
 
-const STORAGE_QUOTA = 5 * 1024 * 1024; // 5 MB — standardowy limit MV2
+/* Budżet własny wtyczki, nie limit przeglądarki: przeglądarki mają różne
+   limity storage.local, a zapis ich nie sprawdza. Pasek zajętości liczy
+   względem tej wartości, bo powyżej niej kopia zapasowa przestaje być
+   odtwarzalna — patrz MAX_IMPORT_FILE_BYTES. Budżet obejmuje wszystko, co
+   leży w pamięci (także kosz i migawkę sprzed importu), więc jego
+   przekroczenie nie znaczy jeszcze, że kopia jest za duża: to sprawdzamy
+   osobno, na prawdziwej treści eksportu (updateStorageUsage). */
+const STORAGE_BUDGET = 5 * 1024 * 1024;
+
+/* Największy plik przyjmowany przez import. Równy budżetowi: dopóki dane
+   mieszczą się w budżecie, ich eksport da się wczytać z powrotem. Zmiana
+   jednej z tych wartości bez drugiej rozjeżdża pasek z importem. */
+const MAX_IMPORT_FILE_BYTES = STORAGE_BUDGET;
 
 /** @param {number} bytes */
 function _fmtBytes(bytes) {
@@ -958,20 +974,34 @@ export async function updateStorageUsage() {
 
   try {
     const used = await _getStorageBytes();
-    const free = Math.max(0, STORAGE_QUOTA - used);
-    const pct = Math.min(100, (used / STORAGE_QUOTA) * 100);
+    const free = Math.max(0, STORAGE_BUDGET - used);
+    const pct = Math.min(100, (used / STORAGE_BUDGET) * 100);
 
-    const level = pct > 80 ? "danger" : pct > 55 ? "warn" : "";
+    // Eksport zawiera tylko notatki i tagi — jego rozmiar, a nie zajętość
+    // pamięci, decyduje o tym, czy kopię da się wczytać z powrotem
+    const backupBytes = new TextEncoder().encode(_buildExportJson()).length;
+    const backupTooBig = backupBytes > MAX_IMPORT_FILE_BYTES;
+
+    const level = backupTooBig || pct > 80 ? "danger" : pct > 55 ? "warn" : "";
 
     bar.style.width = `${pct}%`;
     bar.className =
       "storage-usage__bar" + (level ? ` storage-usage__bar--${level}` : "");
 
-    label.textContent = t("storage_usage_label", [
-      _fmtBytes(used),
-      _fmtBytes(STORAGE_QUOTA),
-      _fmtBytes(free),
-    ]);
+    // Najpierw to, co grozi utratą danych; ponad budżetem "wolne: 0 B"
+    // nic nie mówi, więc mówimy wprost, że budżet jest przekroczony
+    label.textContent = backupTooBig
+      ? t("storage_backup_tooBig", [
+          _fmtBytes(backupBytes),
+          _fmtBytes(MAX_IMPORT_FILE_BYTES),
+        ])
+      : used > STORAGE_BUDGET
+        ? t("storage_usage_over", [_fmtBytes(used), _fmtBytes(STORAGE_BUDGET)])
+        : t("storage_usage_label", [
+            _fmtBytes(used),
+            _fmtBytes(STORAGE_BUDGET),
+            _fmtBytes(free),
+          ]);
     label.className =
       "storage-usage__label" + (level ? ` storage-usage__label--${level}` : "");
   } catch {
@@ -994,7 +1024,8 @@ export function updateLastExportInfo() {
   el.textContent = t(`panel_data_lastExport_${info.kind}`, [String(info.days)]);
 }
 
-function _exportData() {
+/** Treść pliku kopii — jedna dla eksportu i dla sprawdzenia jego rozmiaru. */
+function _buildExportJson() {
   const data = {
     version: browser.runtime.getManifest().version,
     schemaVersion: CURRENT_SCHEMA,
@@ -1007,8 +1038,11 @@ function _exportData() {
     ),
     tags: tagState.tags,
   };
+  return JSON.stringify(data, null, 2);
+}
 
-  const blob = new Blob([JSON.stringify(data, null, 2)], {
+function _exportData() {
+  const blob = new Blob([_buildExportJson()], {
     type: "application/json",
   });
   const url = URL.createObjectURL(blob);
@@ -1033,7 +1067,7 @@ function _importData(file) {
 
   // Limit rozmiaru pliku — 5 MB to dużo nawet dla pełnych eksportów.
   // Chroni przed wyczerpaniem pamięci przy próbie wczytania monstrualnego JSON.
-  if (file.size > STORAGE_QUOTA) {
+  if (file.size > MAX_IMPORT_FILE_BYTES) {
     _showImportFeedback(t("import_error_fileTooLarge"), "error");
     return;
   }
@@ -1795,6 +1829,17 @@ export function renderDeletedNotes() {
   if (countEl) countEl.textContent = items.length ? `(${items.length})` : "";
   if (emptyBtn) emptyBtn.hidden = items.length === 0;
 
+  // Stare wpisy nie znikają same — przycisk tylko proponuje sprzątanie
+  const oldBtn = _byId("deleted-old-btn");
+  if (oldBtn) {
+    const oldCount = splitOldTrash(items).old.length;
+    oldBtn.hidden = oldCount === 0;
+    oldBtn.textContent = t("panel_deletedNotes_removeOld", [
+      String(TRASH_OLD_DAYS),
+      String(oldCount),
+    ]);
+  }
+
   if (items.length === 0) {
     container.hidden = true;
     if (emptyEl) emptyEl.hidden = false;
@@ -1823,9 +1868,17 @@ export function renderDeletedNotes() {
         : preview
       : t("note_preview_empty");
 
-    info.innerHTML = `<span class="deleted-item__icon ${iconClass}"></span>
-      <span class="deleted-item__title">${_esc(title)}</span>
-      <span class="deleted-item__ago">${_esc(ago)}</span>`;
+    // Tytuł pochodzi od użytkownika (także z importu), więc trafia do DOM
+    // jako tekst, nie jako HTML — pilnuje tego tests/security-surface.test.mjs
+    const icon = document.createElement("span");
+    icon.className = `deleted-item__icon ${iconClass}`;
+    const titleEl = document.createElement("span");
+    titleEl.className = "deleted-item__title";
+    titleEl.textContent = title;
+    const agoEl = document.createElement("span");
+    agoEl.className = "deleted-item__ago";
+    agoEl.textContent = ago;
+    info.append(icon, titleEl, agoEl);
 
     const previewEl = document.createElement("div");
     previewEl.className = "deleted-item__preview";
@@ -1887,6 +1940,20 @@ function _permanentDelete(id) {
   updateStorageUsage();
 }
 
+function _removeOldDeletedNotes() {
+  const { old, rest } = splitOldTrash(state.deletedNotes);
+  if (!old.length) return;
+  const question = t("deletedNotes_confirmRemoveOld", [
+    String(TRASH_OLD_DAYS),
+    String(old.length),
+  ]);
+  if (!window.confirm(question)) return;
+  state.deletedNotes = rest;
+  saveDeletedNotes(rest);
+  renderDeletedNotes();
+  updateStorageUsage();
+}
+
 function _emptyDeletedNotes() {
   if (!state.deletedNotes.length) return;
   if (!window.confirm(t("deletedNotes_confirmEmpty"))) return;
@@ -1905,16 +1972,6 @@ function _timeAgo(ts) {
   if (sec < 30 * 86400)
     return t("timeAgo_days", [String(Math.floor(sec / 86400))]);
   return new Date(ts).toLocaleDateString();
-}
-
-/** @param {string} s */
-function _esc(s) {
-  return String(s)
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
 }
 
 /**

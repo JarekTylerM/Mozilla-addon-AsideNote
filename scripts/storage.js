@@ -431,21 +431,35 @@ export async function pruneCursorSettings(validIds) {
 
 /* ── Deleted notes (kosz) ─────────────────────── */
 
-export const MAX_DELETED = 50; // max elementów w koszu (używane też w notes.js)
-const DELETED_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 dni auto-expire
+/* Kosz niczego sam nie usuwa: nie ma terminu ważności ani wypychania
+   najstarszych wpisów. O usunięciu decyduje użytkownik (ustawienia → Kosz).
+   MAX_DELETED to tylko bezpiecznik rozmiaru, równy limitowi importu notatek;
+   pełny kosz odmawia przyjęcia wpisu (notes-trash.js: moveToTrash). */
+export const MAX_DELETED = 2000;
 
 export async function loadDeletedNotes() {
   const res = await browser.storage.local.get("deletedNotes");
   // Array.isArray guard — deletedNotes: {} po poisoning crashowałoby .filter()
   const all = Array.isArray(res.deletedNotes) ? res.deletedNotes : [];
-  const cutoff = Date.now() - DELETED_TTL_MS;
-  // Odfiltruj elementy starsze niż TTL. Brak deletedAt (NaN) → zawsze filtrowane.
-  return all.filter(
-    (n) =>
-      n &&
-      typeof n === "object" &&
-      typeof n.deletedAt === "number" &&
-      n.deletedAt >= cutoff,
+  const now = Date.now();
+  return (
+    all
+      .filter(
+        (n) =>
+          n && typeof n === "object" && typeof n.id === "string" && n.id.length > 0,
+      )
+      // Te same typy pól co w loadNotes: kosz też da się zepsuć przez
+      // devtools, a title: 123 wywalało rysowanie kosza. Wpis bez poprawnej
+      // daty usunięcia zostaje (to nadal treść użytkownika) i dostaje bieżącą.
+      .map((n) => ({
+        ...n,
+        title: typeof n.title === "string" ? n.title : "",
+        content: typeof n.content === "string" ? n.content : "",
+        type: n.type === "task" ? "task" : "note",
+        tags: Array.isArray(n.tags) ? n.tags : [],
+        created: typeof n.created === "number" ? n.created : now,
+        deletedAt: typeof n.deletedAt === "number" ? n.deletedAt : now,
+      }))
   );
 }
 
@@ -453,6 +467,8 @@ export async function loadDeletedNotes() {
 export async function saveDeletedNotes(notes) {
   try {
     await _set({
+      // Bezpiecznik rozmiaru; w normalnej pracy nie ucina niczego, bo
+      // pełny kosz nie przyjmuje nowych wpisów
       deletedNotes: notes.slice(0, MAX_DELETED),
     });
   } catch (e) {

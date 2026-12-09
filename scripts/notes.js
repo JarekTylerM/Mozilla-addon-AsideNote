@@ -48,6 +48,8 @@ import {
   SECTION_ORDER,
   alwaysVisibleSections,
   bucketFor,
+  isSectionLimited,
+  limitSection,
   newItemForSection,
 } from "./note-sections.js";
 import { startStage } from "./onboarding.js";
@@ -522,15 +524,20 @@ export const debouncedSave = debounce(saveActiveNote, 600);
  *   (potrzebne gdy usuwamy notatkę otwartą w edytorze przez przycisk delete)
  */
 function _deleteNoteCore(id, { resetUndo = false } = {}) {
-  clearAlarm(id);
-
   // Przenieś do kosza zamiast permanentnie usuwać — czysty rdzeń w notes-trash.js
-  const { notes, deletedNotes, trashed } = moveToTrash(
+  const { notes, deletedNotes, trashed, full } = moveToTrash(
     state.notes,
     state.deletedNotes,
     id,
     MAX_DELETED,
   );
+  if (full) {
+    // Pełny kosz nie gubi najstarszego wpisu: notatka zostaje na liście,
+    // a app.js mówi, że trzeba zrobić w koszu miejsce
+    document.dispatchEvent(new CustomEvent("trashFull"));
+    return false;
+  }
+  clearAlarm(id);
   state.notes = notes;
   if (trashed) {
     state.deletedNotes = deletedNotes;
@@ -551,12 +558,15 @@ function _deleteNoteCore(id, { resetUndo = false } = {}) {
     if (resetUndo) undo.reset("");
   }
   saveNotes(state.notes);
+  return true;
 }
 
+/** @returns {boolean} false, gdy nic nie usunięto (brak notatki, pełny kosz) */
 export function deleteActiveNote() {
-  if (!state.activeId) return;
-  _deleteNoteCore(state.activeId, { resetUndo: true });
+  if (!state.activeId) return false;
+  if (!_deleteNoteCore(state.activeId, { resetUndo: true })) return false;
   renderList();
+  return true;
 }
 
 /**
@@ -1122,7 +1132,7 @@ export function listRowIds() {
 
 /**
  * @typedef {{ kind: 'item', id: string, ids: string[] }
- *   | { kind: 'section'|'add', key: string }} ListFocus
+ *   | { kind: 'section'|'add'|'more', key: string }} ListFocus
  */
 
 /** @returns {ListFocus|null} */
@@ -1139,6 +1149,8 @@ function _captureListFocus() {
   if (header?.dataset.section) return { kind: "section", key: header.dataset.section };
   const add = /** @type {HTMLElement|null} */ (active.closest(".section-add"));
   if (add?.dataset.addToSection) return { kind: "add", key: add.dataset.addToSection };
+  const more = /** @type {HTMLElement|null} */ (active.closest(".section-more"));
+  if (more?.dataset.moreInSection) return { kind: "more", key: more.dataset.moreInSection };
   return null;
 }
 
@@ -1161,6 +1173,15 @@ function _restoreListFocus(saved) {
     target = notesList.querySelector(
       `.section-header[data-section="${CSS.escape(saved.key)}"]`,
     );
+  } else if (saved.kind === "more") {
+    // Przycisku może już nie być (sekcja się skróciła) — wtedy nagłówek sekcji
+    target =
+      notesList.querySelector(
+        `.section-more[data-more-in-section="${CSS.escape(saved.key)}"]`,
+      ) ??
+      notesList.querySelector(
+        `.section-header[data-section="${CSS.escape(saved.key)}"]`,
+      );
   } else {
     target = notesList.querySelector(
       `.section-add[data-add-to-section="${CSS.escape(saved.key)}"]`,
@@ -1604,7 +1625,83 @@ function _renderSection(key, items) {
 
   // Kliki obsługiwane przez delegację na #notesList
   notesList.appendChild(row);
-  if (!isCollapsed) items.forEach(_renderNoteItem);
+  if (isCollapsed) return;
+
+  if (!isSectionLimited(key, state)) {
+    items.forEach(_renderNoteItem);
+    return;
+  }
+  const expanded = _expandedSections.has(key);
+  const { shown, hidden } = limitSection(items, {
+    expanded,
+    // "Zakończone" są ułożone od najnowszych i gwiazdka niczego tam już
+    // nie wyróżnia, więc zostaje tylko wpis otwarty w edytorze
+    keep: (n) =>
+      n.id === state.activeId ||
+      (key !== "done" && (!!n.important || state.focusIds.includes(n.id))),
+  });
+  shown.forEach(_renderNoteItem);
+  if (hidden > 0) {
+    notesList.appendChild(
+      _sectionMoreButton(key, t("section_showMore", [String(hidden)]), false),
+    );
+  } else if (expanded && limitSection(items).hidden > 0) {
+    // Zwinąć z powrotem da się tylko sekcję, która bez tego byłaby ucięta
+    notesList.appendChild(_sectionMoreButton(key, t("section_showLess"), true));
+  }
+}
+
+/**
+ * Sekcje rozwinięte przyciskiem "Pokaż jeszcze N". Tylko w pamięci: po
+ * ponownym otwarciu panelu lista znów jest krótka.
+ * @type {Set<string>}
+ */
+const _expandedSections = new Set();
+
+/**
+ * @param {string} key sekcja
+ * @param {string} label
+ * @param {boolean} expanded
+ * @returns {HTMLButtonElement}
+ */
+function _sectionMoreButton(key, label, expanded) {
+  const btn = /** @type {HTMLButtonElement} */ (_el("button", "section-more", label));
+  btn.type = "button";
+  btn.dataset.moreInSection = key;
+  btn.setAttribute("aria-expanded", String(expanded));
+  return btn;
+}
+
+/**
+ * Rozwija albo zwija resztę sekcji. Fokus z klawiatury idzie za akcją: po
+ * rozwinięciu na pierwszy odsłonięty wiersz, po zwinięciu z powrotem na
+ * przycisk. Po kliknięciu myszą nie ma czego przenosić.
+ * @param {HTMLElement} btn
+ */
+function _toggleSectionMore(btn) {
+  const key = btn.dataset.moreInSection ?? "";
+  const viaKeyboard = btn.matches(":focus-visible");
+  const lastShown = /** @type {HTMLElement|null} */ (btn.previousElementSibling);
+  const lastShownId = lastShown?.dataset.id;
+
+  if (_expandedSections.has(key)) _expandedSections.delete(key);
+  else _expandedSections.add(key);
+  renderList();
+  if (!viaKeyboard) return;
+
+  /** @type {Element|null|undefined} */
+  let target = null;
+  if (_expandedSections.has(key) && lastShownId) {
+    target = notesList.querySelector(
+      `.note-item[data-id="${CSS.escape(lastShownId)}"]`,
+    )?.nextElementSibling;
+  }
+  if (!target?.classList.contains("note-item")) {
+    target = notesList.querySelector(
+      `.section-more[data-more-in-section="${CSS.escape(key)}"]`,
+    );
+  }
+  /** @type {HTMLElement|null} */ (target)?.focus();
 }
 
 /** @param {string} key */
@@ -1823,7 +1920,7 @@ function _deleteAndMoveFocus(id, el) {
   }
   const nextId = /** @type {HTMLElement|null} */ (nextEl)?.dataset?.id;
 
-  _deleteNoteCore(id);
+  if (!_deleteNoteCore(id)) return;
   renderList();
   document.dispatchEvent(new CustomEvent("noteDeleted"));
 
@@ -1859,6 +1956,12 @@ notesList.addEventListener("click", (e) => {
   const header = /** @type {HTMLElement|null} */ (_target(e)?.closest(".section-header"));
   if (header?.dataset.section) {
     _toggleSection(header.dataset.section);
+    return;
+  }
+
+  const more = /** @type {HTMLElement|null} */ (_target(e)?.closest(".section-more"));
+  if (more) {
+    _toggleSectionMore(more);
     return;
   }
 

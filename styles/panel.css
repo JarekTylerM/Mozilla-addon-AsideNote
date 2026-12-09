@@ -796,6 +796,12 @@
   font-size: var(--text-sm);
   color: var(--text-3);
 }
+/* Propozycja, nie główna akcja sekcji: wąski przycisk przy lewej krawędzi */
+.deleted-old-btn {
+  display: block;
+  width: fit-content;
+  margin: 0 0 8px;
+}
 .panel-section__hint--below {
   margin: 6px 0 0;
 }

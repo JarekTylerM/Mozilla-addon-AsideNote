@@ -12,6 +12,11 @@ import {
   bucketFor,
   newItemForSection,
   alwaysVisibleSections,
+  SECTION_ROW_LIMIT,
+  isSectionLimited,
+  limitSection,
+  dayKey,
+  msUntilNextDay,
 } from './note-sections.mjs';
 
 const at = (y, m, d, h = 12) => new Date(y, m - 1, d, h).getTime();
@@ -112,6 +117,86 @@ test('wyszukiwanie, tagi, data, "w trakcie" i zen nie pokazują pustych sekcji',
   expect(alwaysVisibleSections({ ...base, filterDate: 1 })).toEqual([]);
   expect(alwaysVisibleSections({ ...base, filterInProgress: true })).toEqual([]);
   expect(alwaysVisibleSections({ ...base, zenMode: true })).toEqual([]);
+});
+
+// ── Limit wierszy w sekcji ────────────────────────────────────────
+
+console.log('\n4. Limit wierszy w sekcji');
+
+const rows = (n) => Array.from({ length: n }, (_, i) => ({ id: `n${i}` }));
+const ids = (list) => list.map((r) => r.id);
+
+test('krótka sekcja zostaje w całości', () => {
+  const items = rows(SECTION_ROW_LIMIT);
+  expect(limitSection(items)).toEqual({ shown: items, hidden: 0 });
+});
+
+test('długa sekcja pokazuje początek i liczy resztę', () => {
+  const { shown, hidden } = limitSection(rows(30));
+  expect(ids(shown)).toEqual(ids(rows(SECTION_ROW_LIMIT)));
+  expect(hidden).toBe(30 - SECTION_ROW_LIMIT);
+});
+
+test('jeden czy dwa wiersze ponad limit nie są chowane', () => {
+  expect(limitSection(rows(SECTION_ROW_LIMIT + 1)).hidden).toBe(0);
+  expect(limitSection(rows(SECTION_ROW_LIMIT + 2)).hidden).toBe(0);
+  expect(limitSection(rows(SECTION_ROW_LIMIT + 3)).hidden).toBe(3);
+});
+
+test('rozwinięta sekcja pokazuje wszystko', () => {
+  const items = rows(30);
+  expect(limitSection(items, { expanded: true })).toEqual({ shown: items, hidden: 0 });
+});
+
+test('wyróżniony wpis spoza limitu zostaje widoczny, w swojej kolejności', () => {
+  const { shown, hidden } = limitSection(rows(30), { keep: (r) => r.id === 'n20' });
+  expect(ids(shown)).toEqual([...ids(rows(SECTION_ROW_LIMIT)), 'n20']);
+  expect(hidden).toBe(30 - SECTION_ROW_LIMIT - 1);
+});
+
+test('"Dziś" nigdy nie jest ucinane', () => {
+  expect(isSectionLimited('today', { filterType: 'all' })).toBe(false);
+  expect(isSectionLimited('notes', { filterType: 'all' })).toBe(true);
+  expect(isSectionLimited('done', { filterType: 'all' })).toBe(true);
+});
+
+test('wyszukiwanie i filtry zawężające pokazują wszystkie wyniki', () => {
+  const base = { filterType: 'all' };
+  expect(isSectionLimited('notes', { ...base, searchQuery: 'x' })).toBe(false);
+  expect(isSectionLimited('notes', { ...base, filterTags: ['t'] })).toBe(false);
+  expect(isSectionLimited('notes', { ...base, filterDate: 1 })).toBe(false);
+  expect(isSectionLimited('notes', { ...base, filterInProgress: true })).toBe(false);
+  // Sam filtr typu niczego nie zawęża wewnątrz sekcji
+  expect(isSectionLimited('notes', { filterType: 'note' })).toBe(true);
+});
+
+// ── Zmiana dnia ───────────────────────────────────────────────────
+
+console.log('\n5. Zmiana dnia');
+
+test('dayKey: ten sam dzień daje ten sam klucz, północ go zmienia', () => {
+  expect(dayKey(at(2026, 11, 4, 0))).toBe(dayKey(at(2026, 11, 4, 23)));
+  expect(dayKey(at(2026, 11, 4, 23)) === dayKey(at(2026, 11, 5, 0))).toBe(false);
+  // 1.12 i 11.1 nie mogą się zlać w jeden klucz
+  expect(dayKey(at(2026, 1, 11)) === dayKey(at(2026, 11, 1))).toBe(false);
+});
+
+test('msUntilNextDay: zawsze trafia w początek następnego dnia', () => {
+  for (const now of [at(2026, 11, 4, 0), at(2026, 11, 4, 12), at(2026, 12, 31, 23)]) {
+    const next = now + msUntilNextDay(now);
+    expect(dayKey(next) === dayKey(now)).toBe(false);
+    expect(new Date(next).getHours()).toBe(0);
+    expect(dayKey(next - 1)).toBe(dayKey(now));
+  }
+});
+
+test('msUntilNextDay: doba ze zmianą czasu (23 h i 25 h)', () => {
+  // 29 marca 2026 i 25 października 2026 — zmiana czasu w Polsce
+  for (const day of [at(2026, 3, 29, 0), at(2026, 10, 25, 0)]) {
+    const next = day + msUntilNextDay(day);
+    expect(new Date(next).getHours()).toBe(0);
+    expect(new Date(next).getDate()).toBe(new Date(day).getDate() + 1);
+  }
 });
 
 await results();

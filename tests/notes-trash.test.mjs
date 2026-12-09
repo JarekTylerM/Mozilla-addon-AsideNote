@@ -12,6 +12,8 @@ import {
   restoreFromTrash,
   flippedType,
   isDiscardableNote,
+  splitOldTrash,
+  TRASH_OLD_DAYS,
 } from './notes-trash.mjs';
 
 const mkNote = (id, over = {}) => ({
@@ -51,11 +53,35 @@ test('id spoza listy → trashed null, notes bez zmian, kosz bez zmian', () => {
   expect(dd.map((n) => n.id)).toEqual(['x']);
 });
 
-test('respektuje limit kosza — najstarsze wypadają', () => {
+test('pełny kosz odmawia: nic nie wypada z kosza, notatka zostaje na liście', () => {
   const trash = Array.from({ length: 3 }, (_, i) => ({ ...mkNote('t' + i), deletedAt: i }));
-  const { deletedNotes } = moveToTrash([mkNote('new')], trash, 'new', 3, 9);
-  expect(deletedNotes.length).toBe(3);
-  expect(deletedNotes.map((n) => n.id)).toEqual(['new', 't0', 't1']); // t2 wypadł
+  const notes = [mkNote('new')];
+  const { notes: nn, deletedNotes, trashed, full } = moveToTrash(notes, trash, 'new', 3, 9);
+  expect(full).toBe(true);
+  expect(trashed).toBeNull();
+  expect(nn.map((n) => n.id)).toEqual(['new']);
+  expect(deletedNotes.map((n) => n.id)).toEqual(['t0', 't1', 't2']);
+});
+
+test('kosz poniżej limitu przyjmuje wpis i nie zgłasza zapełnienia', () => {
+  const trash = Array.from({ length: 2 }, (_, i) => ({ ...mkNote('t' + i), deletedAt: i }));
+  const { deletedNotes, full } = moveToTrash([mkNote('new')], trash, 'new', 3, 9);
+  expect(full).toBe(false);
+  expect(deletedNotes.map((n) => n.id)).toEqual(['new', 't0', 't1']);
+});
+
+test('splitOldTrash: stare to wpisy sprzed ponad 30 dni, reszta zostaje', () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const now = 100 * DAY;
+  const trash = [
+    { ...mkNote('fresh'), deletedAt: now - DAY },
+    { ...mkNote('edge'), deletedAt: now - TRASH_OLD_DAYS * DAY },
+    { ...mkNote('old'), deletedAt: now - (TRASH_OLD_DAYS + 1) * DAY },
+  ];
+  const { old, rest } = splitOldTrash(trash, now);
+  expect(old.map((n) => n.id)).toEqual(['old']);
+  expect(rest.map((n) => n.id)).toEqual(['fresh', 'edge']);
+  expect(trash.length).toBe(3); // wejście nietknięte
 });
 
 test('nie mutuje tablic wejściowych', () => {

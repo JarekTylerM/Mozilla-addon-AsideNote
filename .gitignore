@@ -48,3 +48,5 @@ desktop.ini
 # VSCode
 .vscode/*
 !.vscode/extensions.json
+# Graf wiedzy graphify — generowany (graphify update .)
+graphify-out/

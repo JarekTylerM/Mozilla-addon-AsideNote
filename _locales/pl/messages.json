@@ -576,7 +576,7 @@
     "message": "Na listę wrócisz strzałką ← obok tytułu albo klawiszem Esc. Wszystko zapisuje się samo — spróbuj teraz."
   },
   "ob_s4_backup": {
-    "message": "Notatki są tylko na tym komputerze, nigdzie ich nie wysyłamy. W ustawieniach zrobisz kopię zapasową (Eksportuj dane). Usunięte notatki czekają w „Niedawno usuniętych”."
+    "message": "Notatki są tylko na tym komputerze, nigdzie ich nie wysyłamy. W ustawieniach zrobisz kopię zapasową (Eksportuj dane). Usunięte notatki czekają w Koszu, dopóki sam ich nie usuniesz."
   },
   "ob_s4_privacy": {
     "message": "Ważne: notatki nie są szyfrowane. Odczyta je każdy, kto ma dostęp do tej przeglądarki na tym komputerze. Nie zapisuj w nich haseł ani numerów kart."
@@ -697,7 +697,39 @@
     "message": "Brak usuniętych elementów"
   },
   "panel_deletedNotes_title": {
-    "message": "Niedawno usunięte"
+    "message": "Kosz"
+  },
+  "panel_deletedNotes_hint": {
+    "message": "Wpisy zostają w koszu, dopóki ich nie usuniesz. Nic nie znika samo."
+  },
+  "panel_deletedNotes_removeOld": {
+    "message": "Usuń starsze niż $DAYS$ dni ($COUNT$)",
+    "placeholders": {
+      "days": {
+        "content": "$1",
+        "example": "30"
+      },
+      "count": {
+        "content": "$2",
+        "example": "12"
+      }
+    }
+  },
+  "deletedNotes_confirmRemoveOld": {
+    "message": "Trwale usunąć z kosza wpisy starsze niż $DAYS$ dni? Liczba wpisów: $COUNT$.",
+    "placeholders": {
+      "days": {
+        "content": "$1",
+        "example": "30"
+      },
+      "count": {
+        "content": "$2",
+        "example": "12"
+      }
+    }
+  },
+  "trash_full": {
+    "message": "Kosz jest pełny, więc wpis nie został usunięty. Zrób miejsce: Ustawienia → Kosz."
   },
   "panel_editor_title": {
     "message": "Edytor"
@@ -1457,6 +1489,28 @@
       }
     }
   },
+  "storage_usage_over": {
+    "message": "Zajęte $USED$, ponad zalecane $BUDGET$.",
+    "placeholders": {
+      "used": {
+        "content": "$1"
+      },
+      "budget": {
+        "content": "$2"
+      }
+    }
+  },
+  "storage_backup_tooBig": {
+    "message": "Kopia zapasowa miałaby $SIZE$, a import przyjmuje pliki do $LIMIT$. Takiej kopii nie da się wczytać z powrotem.",
+    "placeholders": {
+      "size": {
+        "content": "$1"
+      },
+      "limit": {
+        "content": "$2"
+      }
+    }
+  },
   "storage_usage_unavailable": {
     "message": "Brak danych o zajętości"
   },
@@ -1885,6 +1939,18 @@
   },
   "section_add_later": {
     "message": "Nowe zadanie na później"
+  },
+  "section_showMore": {
+    "message": "Pokaż jeszcze $COUNT$",
+    "placeholders": {
+      "count": {
+        "content": "$1",
+        "example": "23"
+      }
+    }
+  },
+  "section_showLess": {
+    "message": "Pokaż mniej"
   },
   "panel_previewIcon_label": {
     "message": "Ikona podglądu na liście"

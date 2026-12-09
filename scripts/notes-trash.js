@@ -13,26 +13,58 @@
    ══════════════════════════════════════════════════════════════ */
 
 /**
- * Przenosi notatkę o danym id do kosza (na początek, bez duplikatów TTL —
- * to robi storage). Przycina kosz do maxDeleted (najstarsze wypadają).
+ * Przenosi notatkę o danym id do kosza (na początek).
+ *
+ * Kosz niczego sam nie wyrzuca: wpis zostaje w nim, dopóki użytkownik go
+ * nie usunie. Dlatego pełny kosz ODMAWIA przyjęcia wpisu (`full`), zamiast
+ * po cichu gubić najstarszy — notatka zostaje wtedy na liście, a caller
+ * mówi użytkownikowi, że trzeba zrobić miejsce.
  *
  * @param {Note[]} notes - aktywne notatki
  * @param {DeletedNote[]} deletedNotes - bieżący kosz
  * @param {string} id - id notatki do usunięcia
  * @param {number} maxDeleted - górny limit kosza (MAX_DELETED)
  * @param {number} [now] - znacznik czasu (wstrzykiwalny dla testów)
- * @returns {{ notes: Note[], deletedNotes: DeletedNote[], trashed: Note|null }}
- *   trashed=null gdy notatki nie było (nic się nie zmienia)
+ * @returns {{ notes: Note[], deletedNotes: DeletedNote[], trashed: Note|null, full: boolean }}
+ *   trashed=null gdy notatki nie było albo kosz jest pełny (nic się nie zmienia)
  */
 export function moveToTrash(notes, deletedNotes, id, maxDeleted, now = Date.now()) {
   const note = notes.find((n) => n.id === id) ?? null;
-  const nextNotes = notes.filter((n) => n.id !== id);
   if (!note) {
-    return { notes: nextNotes, deletedNotes, trashed: null };
+    return { notes, deletedNotes, trashed: null, full: false };
+  }
+  if (deletedNotes.length >= maxDeleted) {
+    return { notes, deletedNotes, trashed: null, full: true };
   }
   const deleted = /** @type {DeletedNote} */ ({ ...note, deletedAt: now });
-  const nextDeleted = [deleted, ...deletedNotes].slice(0, maxDeleted);
-  return { notes: nextNotes, deletedNotes: nextDeleted, trashed: note };
+  return {
+    notes: notes.filter((n) => n.id !== id),
+    deletedNotes: [deleted, ...deletedNotes],
+    trashed: note,
+    full: false,
+  };
+}
+
+/** Po ilu dniach wpis w koszu liczy się jako stary (propozycja sprzątania). */
+export const TRASH_OLD_DAYS = 30;
+
+/**
+ * Dzieli kosz na wpisy stare i pozostałe. Służy tylko do PROPOZYCJI
+ * sprzątania w ustawieniach — o usunięciu decyduje użytkownik.
+ *
+ * @param {DeletedNote[]} deletedNotes
+ * @param {number} [now]
+ * @param {number} [days]
+ * @returns {{ old: DeletedNote[], rest: DeletedNote[] }}
+ */
+export function splitOldTrash(deletedNotes, now = Date.now(), days = TRASH_OLD_DAYS) {
+  const cutoff = now - days * 24 * 60 * 60 * 1000;
+  /** @type {DeletedNote[]} */
+  const old = [];
+  /** @type {DeletedNote[]} */
+  const rest = [];
+  for (const n of deletedNotes) (n.deletedAt < cutoff ? old : rest).push(n);
+  return { old, rest };
 }
 
 /**

@@ -78,6 +78,16 @@ Tu po kolei zapisujemy, co się zmienia w dodatku. Zwykłymi słowami — tak,
 
 ### Wygodniej
 
+- **Kosz niczego sam nie wyrzuca.** Usunięta notatka albo zadanie zostaje
+  w koszu, dopóki tego nie usuniesz. Wcześniej wpisy znikały po 30 dniach,
+  a przy więcej niż 50 najstarszy przepadał od razu. Stare wpisy usuniesz
+  jednym przyciskiem: Ustawienia → Kosz → „Usuń starsze niż 30 dni”.
+
+- **Długie sekcje listy są krótsze.** Gdy w sekcji jest dużo wpisów, widać
+  pierwsze 7 i przycisk „Pokaż jeszcze”. Nic nie znika: licznik przy nazwie
+  sekcji pokazuje wszystko, a wyszukiwanie znajduje także schowane wpisy.
+  „Dziś” zawsze widać w całości.
+
 - **Uporządkowane ustawienia.** Zamiast jednej długiej strony są cztery
   zakładki: Ogólne (prywatność, kopia zapasowa, przypomnienia, przewodnik,
   kosz), Wygląd, Tagi i Skróty. Nic nie jest już schowane w zwijanych
