@@ -47,7 +47,7 @@ The same syntax works in the **title of an open note**: the line under the title
 
 **Two screens** — the list fills the panel; an open note gets the whole panel too, and `←` or `Esc` takes you back. **Zen mode** (tasks only), collapsible sections (Today, To catch up, Done…), and per-note cursor resume — reopen a note and the caret is where you left it.
 
-**Trash** — deleted notes are recoverable for 30 days (up to 50 items), then auto-expire.
+**Trash** — deleted notes stay in the trash until you delete them yourself; nothing expires automatically. Items older than 30 days can be removed with one button.
 
 **Import / export** to JSON, with a backup snapshot taken automatically before any import so the operation is reversible.
 
@@ -258,7 +258,7 @@ Ta sama składnia działa w **tytule otwartej notatki**: linia pod tytułem poka
 
 **Dwa ekrany** — lista wypełnia panel; otwarta notatka też dostaje cały panel, a `←` lub `Esc` wraca na listę. **Tryb zen** (tylko zadania), zwijane sekcje (Dziś, Do nadrobienia, Zrobione…) oraz wznawianie pozycji kursora — otwierasz notatkę i karetka stoi tam, gdzie ją zostawiłeś.
 
-**Kosz** — usunięte notatki można odzyskać przez 30 dni (do 50 elementów), potem wygasają automatycznie.
+**Kosz** — usunięte notatki zostają w koszu, dopóki sam ich nie usuniesz; nic nie wygasa automatycznie. Wpisy starsze niż 30 dni można usunąć jednym przyciskiem.
 
 **Import / eksport** do JSON. Przed każdym importem automatycznie zapisywana jest migawka danych, więc operacja jest odwracalna.
 

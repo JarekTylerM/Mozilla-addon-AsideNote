@@ -50,7 +50,7 @@ import {
 } from "./notes.js";
 import { titleEditChanges } from "./quick-capture-core.js";
 import { nextFocusId } from "./list-focus.js";
-import { bucketFor } from "./note-sections.js";
+import { bucketFor, dayKey, msUntilNextDay } from "./note-sections.js";
 
 import { tagState } from "./tags.js";
 import {
@@ -646,8 +646,8 @@ _byId("delete").onclick = () => {
   // Lista jest na ekranie notatki schowana, ale wyrenderowana — sąsiada
   // usuwanego wpisu trzeba odczytać, zanim wpis zniknie
   const before = listRowIds();
-  if (id) clearAlarm(id);
-  deleteActiveNote();
+  // Pełny kosz: notatka zostaje otwarta, razem ze swoim przypomnieniem
+  if (!deleteActiveNote()) return;
   renderTagSelector();
   _expandListIfIdle();
   // Pozycja menu, którą kliknięto, właśnie się schowała — fokus idzie na
@@ -1158,6 +1158,38 @@ document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "hidden") debouncedSave.flush();
 });
 
+/* ── Zmiana dnia ───────────────────────────────────
+   Panel bywa otwarty przez wiele dni. Sekcje listy liczą się przy rysowaniu,
+   więc bez odświeżenia o północy "Dziś" pokazywałoby wczorajsze zadania aż
+   do pierwszej zmiany na liście. Zegar na północ wystarcza przy włączonym
+   komputerze; po uśpieniu spóźnia się, dlatego dzień sprawdzamy też przy
+   każdym powrocie do panelu. */
+
+let _renderedDay = dayKey();
+
+function _refreshOnDayChange() {
+  const today = dayKey();
+  if (today === _renderedDay) return;
+  _renderedDay = today;
+  renderList();
+  // Otwarte zadanie pokazuje termin słowami ("dziś", "jutro") — też od nowa
+  updateDeleteState();
+}
+
+function _armDayChangeTimer() {
+  // +1 s zapasu: zegar odpalony ułamek przed północą nie zmieniłby klucza
+  setTimeout(() => {
+    _refreshOnDayChange();
+    _armDayChangeTimer();
+  }, msUntilNextDay() + 1000);
+}
+_armDayChangeTimer();
+
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") _refreshOnDayChange();
+});
+window.addEventListener("focus", _refreshOnDayChange);
+
 /* ── Toast "Przeniesiono do kosza" + Cofnij ────────
    Usunięcie z listy (✕ / Delete) i z edytora jest natychmiastowe, bez
    potwierdzenia — kosz istnieje, ale jest schowany w panelu. Toast daje
@@ -1239,6 +1271,12 @@ function _armUndoToastTimer(ms) {
   clearTimeout(_undoToastTimer ?? undefined);
   _undoToastTimer = setTimeout(_hideUndoToast, ms);
 }
+
+// Kosz nie wyrzuca starych wpisów, żeby zrobić miejsce na nowe — przy
+// pełnym usunięcie się nie wykonuje i trzeba powiedzieć dlaczego
+document.addEventListener("trashFull", () => {
+  window.alert(t("trash_full"));
+});
 
 document.addEventListener("noteTrashed", (e) => {
   const id = _detail(e).id;

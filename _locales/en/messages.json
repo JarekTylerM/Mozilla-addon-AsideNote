@@ -576,7 +576,7 @@
     "message": "Go back to the list with the ← arrow next to the title or the Esc key. Everything saves itself — try it now."
   },
   "ob_s4_backup": {
-    "message": "Your notes are only on this computer, we don't send them anywhere. In settings you can make a backup (Export data). Deleted notes wait in “Recently deleted”."
+    "message": "Your notes are only on this computer, we don't send them anywhere. In settings you can make a backup (Export data). Deleted notes wait in the Trash until you delete them yourself."
   },
   "ob_s4_privacy": {
     "message": "Important: notes are not encrypted. Anyone with access to this browser on this computer can read them. Don't store passwords or card numbers in them."
@@ -697,7 +697,39 @@
     "message": "No deleted items"
   },
   "panel_deletedNotes_title": {
-    "message": "Recently Deleted"
+    "message": "Trash"
+  },
+  "panel_deletedNotes_hint": {
+    "message": "Items stay in the trash until you delete them. Nothing disappears on its own."
+  },
+  "panel_deletedNotes_removeOld": {
+    "message": "Delete older than $DAYS$ days ($COUNT$)",
+    "placeholders": {
+      "days": {
+        "content": "$1",
+        "example": "30"
+      },
+      "count": {
+        "content": "$2",
+        "example": "12"
+      }
+    }
+  },
+  "deletedNotes_confirmRemoveOld": {
+    "message": "Permanently delete trash items older than $DAYS$ days? Items: $COUNT$.",
+    "placeholders": {
+      "days": {
+        "content": "$1",
+        "example": "30"
+      },
+      "count": {
+        "content": "$2",
+        "example": "12"
+      }
+    }
+  },
+  "trash_full": {
+    "message": "The trash is full, so the item was not deleted. Make room: Settings → Trash."
   },
   "panel_editor_title": {
     "message": "Editor"
@@ -1458,12 +1490,23 @@
     }
   },
   "storage_usage_over": {
-    "message": "$USED$ used, over the recommended $BUDGET$. A backup this large cannot be imported.",
+    "message": "$USED$ used, over the recommended $BUDGET$.",
     "placeholders": {
       "used": {
         "content": "$1"
       },
       "budget": {
+        "content": "$2"
+      }
+    }
+  },
+  "storage_backup_tooBig": {
+    "message": "A backup would be $SIZE$, but import accepts files up to $LIMIT$. Such a backup cannot be loaded back.",
+    "placeholders": {
+      "size": {
+        "content": "$1"
+      },
+      "limit": {
         "content": "$2"
       }
     }

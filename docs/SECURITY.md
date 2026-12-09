@@ -93,7 +93,7 @@ Notatki to HTML, więc główną klasą ryzyka jest wstrzyknięcie skryptu
    wykona skryptu inline ani handlera zdarzenia.
 4. **Limity** (ochrona przed zawieszeniem przeglądarki): treść 50 KB,
    tytuł 200 znaków, wklejka 200 KB, plik importu 5 MB, import 2000
-   notatek / 500 tagów,
+   notatek / 500 tagów, kosz 2000 wpisów,
    głębokość zagnieżdżenia 60.
 
 Komunikacja wewnętrzna (popup → tło) przyjmuje wiadomości wyłącznie od

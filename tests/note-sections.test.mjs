@@ -15,6 +15,8 @@ import {
   SECTION_ROW_LIMIT,
   isSectionLimited,
   limitSection,
+  dayKey,
+  msUntilNextDay,
 } from './note-sections.mjs';
 
 const at = (y, m, d, h = 12) => new Date(y, m - 1, d, h).getTime();
@@ -166,6 +168,35 @@ test('wyszukiwanie i filtry zawężające pokazują wszystkie wyniki', () => {
   expect(isSectionLimited('notes', { ...base, filterInProgress: true })).toBe(false);
   // Sam filtr typu niczego nie zawęża wewnątrz sekcji
   expect(isSectionLimited('notes', { filterType: 'note' })).toBe(true);
+});
+
+// ── Zmiana dnia ───────────────────────────────────────────────────
+
+console.log('\n5. Zmiana dnia');
+
+test('dayKey: ten sam dzień daje ten sam klucz, północ go zmienia', () => {
+  expect(dayKey(at(2026, 11, 4, 0))).toBe(dayKey(at(2026, 11, 4, 23)));
+  expect(dayKey(at(2026, 11, 4, 23)) === dayKey(at(2026, 11, 5, 0))).toBe(false);
+  // 1.12 i 11.1 nie mogą się zlać w jeden klucz
+  expect(dayKey(at(2026, 1, 11)) === dayKey(at(2026, 11, 1))).toBe(false);
+});
+
+test('msUntilNextDay: zawsze trafia w początek następnego dnia', () => {
+  for (const now of [at(2026, 11, 4, 0), at(2026, 11, 4, 12), at(2026, 12, 31, 23)]) {
+    const next = now + msUntilNextDay(now);
+    expect(dayKey(next) === dayKey(now)).toBe(false);
+    expect(new Date(next).getHours()).toBe(0);
+    expect(dayKey(next - 1)).toBe(dayKey(now));
+  }
+});
+
+test('msUntilNextDay: doba ze zmianą czasu (23 h i 25 h)', () => {
+  // 29 marca 2026 i 25 października 2026 — zmiana czasu w Polsce
+  for (const day of [at(2026, 3, 29, 0), at(2026, 10, 25, 0)]) {
+    const next = day + msUntilNextDay(day);
+    expect(new Date(next).getHours()).toBe(0);
+    expect(new Date(next).getDate()).toBe(new Date(day).getDate() + 1);
+  }
 });
 
 await results();

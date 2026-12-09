@@ -148,7 +148,9 @@ test('innerHTML dostaje tylko stałe napisy albo przejrzane źródła', () => {
   const found = [];
   for (const { name, src } of SOURCES) {
     const code = stripComments(src);
-    for (const m of code.matchAll(/([\w.$\]\[]+)\.innerHTML\s*=(?!=)\s*([^;\n]*)/g)) {
+    // Lewa strona bywa dowolnym wyrażeniem (el.querySelector(…).innerHTML),
+    // więc łapiemy samo ".innerHTML =" / "+=", a nazwę bierzemy tylko do opisu
+    for (const m of code.matchAll(/([\w.$\]\[]*)\.innerHTML\s*\+?=(?!=)\s*([^;\n]*)/g)) {
       const rhs = m[2].trim();
       if (/^(['"])[^'"`$]*\1$/.test(rhs)) continue; // stały napis
       found.push(`${name}: ${m[1]}.innerHTML = ${rhs}`);
@@ -158,7 +160,8 @@ test('innerHTML dostaje tylko stałe napisy albo przejrzane źródła', () => {
 });
 
 test('kod nie wstawia HTML innymi drogami', () => {
-  expect(offenders(/insertAdjacentHTML|\.outerHTML\s*=|document\.write(?:ln)?\s*\(|createContextualFragment|setHTMLUnsafe/)).toEqual([]);
+  // ['innerHTML'] to ta sama właściwość zapisana tak, żeby ominąć test wyżej
+  expect(offenders(/insertAdjacentHTML|\.outerHTML\s*\+?=|\[\s*['"`](?:inner|outer)HTML['"`]\s*\]|document\.write(?:ln)?\s*\(|createContextualFragment|setHTMLUnsafe/)).toEqual([]);
 });
 
 await results();

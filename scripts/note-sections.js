@@ -63,6 +63,29 @@ function _boundaries(now) {
 }
 
 /**
+ * Klucz dnia kalendarzowego w czasie lokalnym. Dwa momenty z tym samym
+ * kluczem dzielą listę na sekcje tak samo; inny klucz znaczy, że "Dziś",
+ * "Jutro" i "Do nadrobienia" trzeba policzyć od nowa.
+ * @param {number} [now]
+ * @returns {string}
+ */
+export function dayKey(now = Date.now()) {
+  const d = new Date(now);
+  return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+}
+
+/**
+ * Ile milisekund zostało do najbliższej północy (czas lokalny, kalendarzowo:
+ * doba przy zmianie czasu ma 23 albo 25 godzin).
+ * @param {number} [now]
+ * @returns {number}
+ */
+export function msUntilNextDay(now = Date.now()) {
+  const d = new Date(now);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime() - now;
+}
+
+/**
  * Sekcja, do której należy element.
  * @param {{ type?: string, completed?: boolean, due?: number|null }} note
  * @param {number} [now]

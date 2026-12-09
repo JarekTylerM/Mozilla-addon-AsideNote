@@ -524,15 +524,20 @@ export const debouncedSave = debounce(saveActiveNote, 600);
  *   (potrzebne gdy usuwamy notatkę otwartą w edytorze przez przycisk delete)
  */
 function _deleteNoteCore(id, { resetUndo = false } = {}) {
-  clearAlarm(id);
-
   // Przenieś do kosza zamiast permanentnie usuwać — czysty rdzeń w notes-trash.js
-  const { notes, deletedNotes, trashed } = moveToTrash(
+  const { notes, deletedNotes, trashed, full } = moveToTrash(
     state.notes,
     state.deletedNotes,
     id,
     MAX_DELETED,
   );
+  if (full) {
+    // Pełny kosz nie gubi najstarszego wpisu: notatka zostaje na liście,
+    // a app.js mówi, że trzeba zrobić w koszu miejsce
+    document.dispatchEvent(new CustomEvent("trashFull"));
+    return false;
+  }
+  clearAlarm(id);
   state.notes = notes;
   if (trashed) {
     state.deletedNotes = deletedNotes;
@@ -553,12 +558,15 @@ function _deleteNoteCore(id, { resetUndo = false } = {}) {
     if (resetUndo) undo.reset("");
   }
   saveNotes(state.notes);
+  return true;
 }
 
+/** @returns {boolean} false, gdy nic nie usunięto (brak notatki, pełny kosz) */
 export function deleteActiveNote() {
-  if (!state.activeId) return;
-  _deleteNoteCore(state.activeId, { resetUndo: true });
+  if (!state.activeId) return false;
+  if (!_deleteNoteCore(state.activeId, { resetUndo: true })) return false;
   renderList();
+  return true;
 }
 
 /**
@@ -1124,7 +1132,7 @@ export function listRowIds() {
 
 /**
  * @typedef {{ kind: 'item', id: string, ids: string[] }
- *   | { kind: 'section'|'add', key: string }} ListFocus
+ *   | { kind: 'section'|'add'|'more', key: string }} ListFocus
  */
 
 /** @returns {ListFocus|null} */
@@ -1141,6 +1149,8 @@ function _captureListFocus() {
   if (header?.dataset.section) return { kind: "section", key: header.dataset.section };
   const add = /** @type {HTMLElement|null} */ (active.closest(".section-add"));
   if (add?.dataset.addToSection) return { kind: "add", key: add.dataset.addToSection };
+  const more = /** @type {HTMLElement|null} */ (active.closest(".section-more"));
+  if (more?.dataset.moreInSection) return { kind: "more", key: more.dataset.moreInSection };
   return null;
 }
 
@@ -1163,6 +1173,15 @@ function _restoreListFocus(saved) {
     target = notesList.querySelector(
       `.section-header[data-section="${CSS.escape(saved.key)}"]`,
     );
+  } else if (saved.kind === "more") {
+    // Przycisku może już nie być (sekcja się skróciła) — wtedy nagłówek sekcji
+    target =
+      notesList.querySelector(
+        `.section-more[data-more-in-section="${CSS.escape(saved.key)}"]`,
+      ) ??
+      notesList.querySelector(
+        `.section-header[data-section="${CSS.escape(saved.key)}"]`,
+      );
   } else {
     target = notesList.querySelector(
       `.section-add[data-add-to-section="${CSS.escape(saved.key)}"]`,
@@ -1901,7 +1920,7 @@ function _deleteAndMoveFocus(id, el) {
   }
   const nextId = /** @type {HTMLElement|null} */ (nextEl)?.dataset?.id;
 
-  _deleteNoteCore(id);
+  if (!_deleteNoteCore(id)) return;
   renderList();
   document.dispatchEvent(new CustomEvent("noteDeleted"));
 
@@ -1946,7 +1965,7 @@ notesList.addEventListener("click", (e) => {
     return;
   }
 
-  const item =/** @type {HTMLElement|null} */ (_target(e)?.closest(".note-item"));
+  const item = /** @type {HTMLElement|null} */ (_target(e)?.closest(".note-item"));
   if (!item?.dataset.id) return;
   const id = item.dataset.id;
 
