@@ -21,8 +21,8 @@
 
 .quick-capture {
   margin-bottom: 8px;
-  background: var(--surface);
-  border: 1.5px solid var(--border);
+  background: var(--field);
+  border: 1.5px solid var(--border-strong);
   border-radius: var(--radius-md);
   position: relative;
   transition:
@@ -30,7 +30,6 @@
     box-shadow var(--transition);
 }
 .quick-capture:focus-within {
-  background: var(--bg);
   border-color: var(--accent);
   box-shadow: var(--shadow-sm);
 }
@@ -75,8 +74,8 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* Typ elementu w preview komunikuje tekst ("Zadanie: …"), nie kolor —
-   złoto zarezerwowane dla "wymaga uwagi" (patrz tokens.css --gold) */
+/* Typ elementu w preview komunikuje tekst ("Zadanie: …"), nie kolor
+   (docs/SIGNAL-NOISE.md) */
 .quick-capture-preview[data-type="task"],
 .quick-capture-preview[data-type="added"] {
   color: var(--text-2);
@@ -116,11 +115,10 @@
   padding-left: 26px;
   border: 1.5px solid var(--border);
   border-radius: var(--radius-md);
-  background: var(--surface);
+  background: var(--field);
   transition: border-color var(--transition);
 }
 .search-wrapper:focus-within {
-  background: var(--bg);
   border-color: var(--accent-border);
 }
 .search-wrapper::before {
@@ -179,7 +177,7 @@
   align-items: flex-start;
   gap: 6px;
   padding: 6px 8px;
-  background: var(--surface);
+  background: var(--field);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   margin-bottom: 6px;
@@ -344,9 +342,10 @@
 #type-toggle {
   display: flex;
   gap: 2px;
-  padding: 3px;
-  background: var(--surface);
-  border: 1px solid var(--border);
+  padding: 2px;
+  background: var(--surface-hover);
+  /* Przezroczysta, nie none: zen koloruje tę ramkę */
+  border: 1px solid transparent;
   border-radius: var(--radius-md);
   margin-bottom: 8px;
 }
@@ -603,11 +602,12 @@
   color: var(--text-3);
 }
 .section-header--empty:hover {
-  background: var(--surface);
+  background: none;
 }
 .section-add {
   position: absolute;
-  top: 50%;
+  /* 3px niżej niż środek: nagłówek ma większy odstęp nad tekstem niż pod */
+  top: calc(50% + 3px);
   right: 6px;
   width: var(--target);
   height: var(--target);
@@ -667,18 +667,6 @@ html[data-section-add="hover"]
   color: var(--text);
 }
 
-/* Section headers */
-.section-header--focus {
-  background: var(--gold-bg);
-  color: var(--gold-text);
-  border-bottom: 1px solid var(--gold-border);
-  font-size: var(--text-sm);
-  letter-spacing: 0.03em;
-}
-.section-header--focus:hover {
-  background: var(--gold-bg-strong);
-}
-
 /* ── Note item ────────────────────────────── */
 
 .note-item {
@@ -686,11 +674,14 @@ html[data-section-add="hover"]
      termin, gwiazdka, ↺) wyrównują się do niej, a nie do środka całego
      wiersza — przy tagach zawiniętych pod tytuł zostają przy tytule. */
   --row-line: 20px;
-  padding: 6px 36px 6px 10px;
+  padding: 6px 40px 6px 8px;
   cursor: pointer;
   border-bottom: 1px solid var(--border);
+  /* Miejsce na znacznik stanu jest zawsze, więc wiersz „w trakcie” i otwarty
+     nie przesuwają się o 2px względem sąsiadów */
+  border-left: 2px solid transparent;
   position: relative;
-  color: var(--text-2);
+  color: var(--text);
   display: flex;
   align-items: flex-start;
   gap: 6px;
@@ -772,9 +763,6 @@ html[data-section-add="hover"]
     overflow-wrap: anywhere;
     line-height: var(--row-line);
   }
-  .note-item__title-wrap .note-item__preview {
-    margin-top: calc((var(--row-line) - 14px) / 2);
-  }
 }
 .note-item__due {
   font-size: var(--text-xs);
@@ -782,6 +770,12 @@ html[data-section-add="hover"]
   flex-shrink: 0;
   white-space: nowrap;
   letter-spacing: 0.01em;
+}
+/* Termin minął: kontrast i grubość, bez koloru. Czerwień przy zaległościach
+   zniechęca do otwierania listy, a szary wyglądał jak zwykła data. */
+.note-item__due--late {
+  color: var(--text);
+  font-weight: 600;
 }
 
 .note-item__postpone {
@@ -833,6 +827,15 @@ html[data-section-add="hover"]
   opacity: 1;
 }
 
+/* Przy ✕, a nie przed tytułem: niewidoczna do najechania ikona zabierała
+   każdemu tytułowi 18px i odsuwała go od checkboxa, a tagi pod tytułem
+   zaczynały się w innej linii niż on sam. */
+.note-item .note-item__preview {
+  position: absolute;
+  top: 50%;
+  right: 24px;
+  transform: translateY(-50%);
+}
 .note-item__preview {
   width: 14px;
   height: 14px;
@@ -858,8 +861,7 @@ html[data-section-add="hover"]
 .note-item__preview:hover {
   background-color: var(--text);
 }
-/* Ustawienia → Wygląd → Ikona podglądu na liście. Wyłączona zwalnia też swoje
-   miejsce, a tytuł zaczyna się wtedy tuż przy krawędzi albo checkboxie. */
+/* Ustawienia → Wygląd → Ikona podglądu na liście */
 html[data-preview-icon="always"]
   .note-item:not(:hover, :focus, .is-active)
   .note-item__preview {
@@ -870,15 +872,10 @@ html[data-preview-icon="off"] .note-item__title-wrap .note-item__preview {
 }
 
 .note-item__star {
-  font-size: var(--text-xs);
+  font-size: var(--text-md);
   color: var(--gold);
   flex-shrink: 0;
   line-height: 1;
-}
-
-.note-item:has(.note-item__star) .note-item__title {
-  font-weight: 500;
-  color: var(--text);
 }
 
 .note-item__recurrence {
@@ -937,11 +934,31 @@ html[data-preview-icon="off"] .note-item__title-wrap .note-item__preview {
   min-width: 0;
   flex-wrap: wrap;
 }
-/* Pigułki na liście są informacją pomocniczą — mniejsze niż w edytorze
-   (.tag-pill dziedziczy font-size, co dawało ~23px wysokości na wiersz) */
+/* Na liście tag to tło: szary tekst i kropka w jego kolorze. Kolorowe
+   pigułki konkurowały z tytułami, choć mówią tylko o kategorii. Pełny kolor
+   zostaje w notatce, filtrach i ustawieniach, gdzie tag jest tematem. */
+.note-tags-row {
+  column-gap: 10px;
+}
 .note-tags-row .tag-pill {
+  gap: 5px;
+  padding: 0;
+  background: none;
+  color: var(--text-3);
   font-size: var(--text-sm);
+  font-weight: 400;
   line-height: 16px;
+}
+.note-tags-row .tag-pill::before {
+  content: "";
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: light-dark(
+    var(--tag-fg-light, var(--text-3)),
+    var(--tag-fg-dark, var(--text-3))
+  );
 }
 .tag-more {
   font-size: var(--text-xs);
@@ -953,24 +970,30 @@ html[data-preview-icon="off"] .note-item__title-wrap .note-item__preview {
 
 .note-item.is-active {
   background: var(--surface);
-  border-left: 2px solid var(--text);
+  border-left-color: var(--text);
   box-shadow: inset 0 0 0 1px var(--border-strong);
 }
 .note-item--completed .note-item__title {
   text-decoration: line-through;
   color: var(--text-3);
 }
-.note-item--focused {
-  background: var(--gold-bg);
-  border-left: 2px solid var(--gold);
+/* W trakcie — jedyny pogrubiony tytuł na liście. Pasek 4px (ramka + cień do
+   środka), żeby wiersz było widać kątem oka i bez rozróżniania barw. */
+.note-item--focused,
+.note-item--focused:hover {
+  background: var(--now-bg);
+  border-left-color: var(--now);
+  box-shadow: inset 2px 0 0 var(--now);
 }
 .note-item--focused .note-item__title {
-  font-weight: 500;
+  /* Jawnie, bo zen wycisza kolor całego wiersza */
   color: var(--text);
+  font-weight: 600;
 }
-#notesList.zen-active .note-item:has(.note-item__star) {
-  background: var(--gold-bg);
-  border-left-color: var(--gold);
+/* Na zabarwionym tle --text-3 spada poniżej 4,5:1 */
+.note-item--focused
+  :is(.note-item__due:not(.note-item__due--late), .note-item__recurrence, .tag-pill, .tag-more) {
+  color: var(--text-2);
 }
 
 @keyframes noteFlash {
@@ -1030,7 +1053,7 @@ html[data-preview-icon="off"] .note-item__title-wrap .note-item__preview {
   align-items: center;
   gap: 2px;
   padding-right: 4px;
-  background: var(--surface);
+  background: var(--field);
   border: 1.5px solid var(--border);
   border-radius: var(--radius-md);
   transition: border-color var(--transition);
@@ -1070,6 +1093,9 @@ html[data-preview-icon="off"] .note-item__title-wrap .note-item__preview {
 #status-focus {
   opacity: 1;
 }
+#status-focus {
+  background-color: var(--now);
+}
 #status-important:hover,
 #status-focus:hover {
   opacity: 0.6;
@@ -1107,6 +1133,9 @@ html[data-preview-icon="off"] .note-item__title-wrap .note-item__preview {
 .note-menu [aria-checked="true"] .note-menu__icon {
   background-color: var(--gold);
 }
+.note-menu #focus-btn[aria-checked="true"] .note-menu__icon {
+  background-color: var(--now);
+}
 .note-menu__separator {
   height: 1px;
   margin: 4px 0;
@@ -1126,9 +1155,12 @@ html[data-preview-icon="off"] .note-item__title-wrap .note-item__preview {
 
 /* Ikony przypięte do nagłówka. Po ID z tego samego powodu co symbole wyżej:
    stan ma wygrać z wyciszeniem zen i z hoverem ghosta. */
-#pin-important.is-active,
-#pin-focus.is-active {
+#pin-important.is-active {
   background-color: var(--gold);
+  opacity: 1;
+}
+#pin-focus.is-active {
+  background-color: var(--now);
   opacity: 1;
 }
 #pin-delete:not(:disabled):hover {

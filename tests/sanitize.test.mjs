@@ -21,6 +21,7 @@ import {
   MAX_CONTENT_LEN,
   MAX_ID_LEN,
   htmlToPreviewText,
+  contentSizeLevel,
 } from './sanitize.mjs';
 
 // jsdom dostarcza DOMParser — sanitizeHTML używa go dopiero przy wywołaniu,
@@ -678,5 +679,12 @@ test('puste i niepoprawne wejście → pusty string', () => {
 });
 
 // ── WYNIKI ────────────────────────────────────────────────────────
+
+test('ostrzeżenie o limicie przychodzi, zanim tekst przepadnie', () => {
+  expect(contentSizeLevel(44_999)).toBe('ok');
+  expect(contentSizeLevel(45_000)).toBe('near');
+  expect(contentSizeLevel(50_000)).toBe('near');
+  expect(contentSizeLevel(50_001)).toBe('over');
+});
 
 results();

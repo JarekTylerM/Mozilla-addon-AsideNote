@@ -18,6 +18,7 @@
      - toggle list     → <details><summary> (HTML przechodzi w GFM)
      - underline       → <u>…</u> (Markdown nie ma podkreślenia)
      - twarde łamanie  → dwie spacje na końcu linii
+     - tabela          → | a | b | z linią |---|; łamanie w komórce to <br>
 
    Bez escapowania znaków specjalnych — treść notatki to tekst
    użytkownika; nadmiarowe backslashe psują czytelność częściej,
@@ -27,6 +28,12 @@
 // safeHref jest czysty (URL API + regex, zero DOM), więc import nie psuje
 // testowalności tego modułu w Node. Jedna definicja blokowanych schematów.
 import { safeHref } from "./sanitize.js";
+import {
+  cellsOf,
+  isTableDelimiter,
+  rowsOf,
+  splitTableRow,
+} from "./editor-table.js";
 
 const BLOCK_TAGS = new Set([
   "P",
@@ -40,6 +47,7 @@ const BLOCK_TAGS = new Set([
   "PRE",
   "HR",
   "DETAILS",
+  "TABLE",
 ]);
 
 /**
@@ -119,6 +127,8 @@ function _blockToMd(el) {
       return _blockquoteToMd(el);
     case "DETAILS":
       return _detailsToMd(el);
+    case "TABLE":
+      return _tableToMd(el);
     case "P":
     case "DIV":
     default: {
@@ -245,6 +255,26 @@ function _detailsToMd(details) {
   ].join("\n");
 }
 
+/**
+ * TABLE → tabela GFM. Pierwszy wiersz jest nagłówkiem, bo Markdown nie zna
+ * tabeli bez niego.
+ * @param {Element} table
+ * @returns {string|null}
+ */
+function _tableToMd(table) {
+  const rows = rowsOf(table).map((row) =>
+    cellsOf(row).map((cell) =>
+      _inlineChildren(cell)
+        .trim()
+        .replace(/\|/g, "\\|")
+        .replace(/\s*\n\s*/g, "<br>"),
+    ),
+  );
+  if (!rows.length || !rows.some((r) => r.some(Boolean))) return null;
+  const line = (/** @type {string[]} */ cells) => `| ${cells.join(" | ")} |`;
+  return [line(rows[0]), line(rows[0].map(() => "---")), ...rows.slice(1).map(line)].join("\n");
+}
+
 /* ── Inline ──────────────────────────────────────── */
 
 /** @param {Element} el @returns {string} */
@@ -318,8 +348,8 @@ function _wrap(node, marker) {
    już tutaj — moduł nigdy nie produkuje znaczników, których nie zamierzał.
 
    Zakres = to, co edytor umie pokazać (ALLOWED_TAGS w sanitize.js).
-   Nagłówki H4-H6 spłaszczamy do H3, bo wyżej ich nie ma. Tabele i obrazy
-   zostają tekstem — świadomie, patrz komentarz przy whiteliście.
+   Nagłówki H4-H6 spłaszczamy do H3, bo wyżej ich nie ma. Obrazy zostają
+   tekstem — świadomie, patrz komentarz przy whiteliście.
    ══════════════════════════════════════════════════════════════ */
 
 /**
@@ -363,7 +393,9 @@ export function looksLikeMarkdown(text) {
   if (!text) return false;
   const block =
     /^[ \t]*(#{1,6}[ \t]+\S|[-*+][ \t]+\S|\d+[.)][ \t]+\S|>[ \t]?\S|```|~~~)/m;
-  return block.test(text) || RX_HR.test(text) || RX_LINK.test(text);
+  if (block.test(text) || RX_HR.test(text) || RX_LINK.test(text)) return true;
+  const lines = text.split(/\r\n?|\n/);
+  return lines.some((_l, i) => _isTableStart(lines, i));
 }
 
 /**
@@ -447,9 +479,26 @@ export function markdownToHtml(text) {
       continue;
     }
 
+    if (_isTableStart(lines, i)) {
+      const cols = splitTableRow(line).length;
+      const rows = [splitTableRow(line)];
+      i += 2;
+      while (i < lines.length && lines[i].includes("|") && !_startsBlock(lines[i])) {
+        rows.push(splitTableRow(lines[i]));
+        i++;
+      }
+      out.push(_tableHtml(rows, cols));
+      continue;
+    }
+
     /** @type {string[]} */
     const para = [];
-    while (i < lines.length && lines[i].trim() && !_startsBlock(lines[i])) {
+    while (
+      i < lines.length &&
+      lines[i].trim() &&
+      !_startsBlock(lines[i]) &&
+      !_isTableStart(lines, i)
+    ) {
       para.push(lines[i].trim());
       i++;
     }
@@ -457,6 +506,29 @@ export function markdownToHtml(text) {
   }
 
   return out.join("");
+}
+
+/**
+ * Nagłówek tabeli i pod nim linia |---|---| o tej samej liczbie kolumn.
+ * @param {string[]} lines @param {number} i
+ */
+function _isTableStart(lines, i) {
+  const next = lines[i + 1];
+  if (!lines[i].includes("|") || next === undefined || !isTableDelimiter(next)) return false;
+  return splitTableRow(lines[i]).length === splitTableRow(next).length;
+}
+
+/** @param {string[][]} rows @param {number} cols @returns {string} */
+function _tableHtml(rows, cols) {
+  const html = rows.map((cells, y) => {
+    const tag = y === 0 ? "th" : "td";
+    const tds = Array.from({ length: cols }, (_v, x) => {
+      const inner = (cells[x] ?? "").split(/<br\s*\/?>/i).map(_inlineMd).join("<br>");
+      return `<${tag}>${inner || "<br>"}</${tag}>`;
+    });
+    return `<tr>${tds.join("")}</tr>`;
+  });
+  return `<table><tbody>${html.join("")}</tbody></table>`;
 }
 
 /** Czy linia otwiera nowy blok — akapit musi się na niej urwać. @param {string} l */

@@ -43,8 +43,8 @@ test('## → heading level 2', () => {
 test('### → heading level 3', () => {
   expect(detectSpaceTrigger('###', '###')?.level).toBe(3);
 });
-test('#### → brak triggera (max h3)', () => {
-  expect(detectSpaceTrigger('####', '####')).toBe(null);
+test('#### → nagłówek najniższego poziomu (h3), jak przy wklejaniu', () => {
+  expect(detectSpaceTrigger('####', '####')).toEqual({ trigger: 'heading', level: 3 });
 });
 
 console.log('\n3. detectSpaceTrigger — listy');
@@ -254,12 +254,12 @@ test('podlista poza li nie włącza split (flaga dotyczy własnej podlisty)', ()
 
 console.log('\n10. decideEnterAction — blockquote');
 
-test('bq linia pusta + ostatnia + prev pusta → blockquote-exit', () => {
-  expect(decideEnterAction({ ...base, inBlockquote: true, bqLineEmpty: true, bqIsLastBlock: true, bqPrevEmpty: true }).action)
+test('bq pusta ostatnia linia → wyjście, jak w liście', () => {
+  expect(decideEnterAction({ ...base, inBlockquote: true, bqLineEmpty: true, bqIsLastBlock: true }).action)
     .toBe('blockquote-exit');
 });
-test('bq linia pusta + ostatnia + prev niepusta → blockquote-new-para', () => {
-  expect(decideEnterAction({ ...base, inBlockquote: true, bqLineEmpty: true, bqIsLastBlock: true, bqPrevEmpty: false }).action)
+test('bq pusta linia w środku cytatu → nowy akapit, bez wyjścia', () => {
+  expect(decideEnterAction({ ...base, inBlockquote: true, bqLineEmpty: true, bqIsLastBlock: false }).action)
     .toBe('blockquote-new-para');
 });
 test('bq normalny → blockquote-new-para', () => {

@@ -482,7 +482,9 @@ export function _getCurrentBlock() {
       : /** @type {Element} */ (node);
 
   // Block tagi które obsługujemy
-  const blockTags = ["P", "H1", "H2", "H3", "BLOCKQUOTE", "LI"];
+  // Komórka tabeli też: bez niej "blokiem" byłby cały edytor, a czyszczenie
+  // bloku kasowałoby całą notatkę
+  const blockTags = ["P", "H1", "H2", "H3", "BLOCKQUOTE", "LI", "TD", "TH"];
 
   // DIV traktujemy jako block TYLKO jeśli to nie jest sam #editor
   /** @type {Element | null} */

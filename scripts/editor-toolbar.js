@@ -273,6 +273,39 @@ function _initFormatBlockBtn() {
   });
 }
 
+/**
+ * Zaznaczenie pocięte na bloki: osobny zakres dla każdego akapitu, punktu
+ * i komórki. Bloki kodu i same białe znaki pomijamy.
+ * @param {Range} range
+ * @returns {Range[]}
+ */
+function _selectionByBlock(range) {
+  const root = range.commonAncestorContainer;
+  if (root.nodeType === Node.TEXT_NODE) return [range];
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  /** @type {Map<Element, Range>} */
+  const byBlock = new Map();
+  while (walker.nextNode()) {
+    const node = /** @type {Text} */ (walker.currentNode);
+    if (!range.intersectsNode(node)) continue;
+    const from = node === range.startContainer ? range.startOffset : 0;
+    const to = node === range.endContainer ? range.endOffset : node.data.length;
+    const parent = node.parentElement;
+    if (from >= to || !parent || parent.closest('pre')) continue;
+    const block = parent.closest('p, h1, h2, h3, li, td, th, summary, blockquote') ?? editor;
+    const part = byBlock.get(block);
+    if (part) {
+      part.setEnd(node, to);
+    } else {
+      const r = document.createRange();
+      r.setStart(node, from);
+      r.setEnd(node, to);
+      byBlock.set(block, r);
+    }
+  }
+  return [...byBlock.values()].filter((r) => r.toString().trim());
+}
+
 function _initCodeBtn() {
   /** @type {HTMLElement} */ (document.getElementById('code-btn')).onclick = () => {
     const sel = window.getSelection();
@@ -286,6 +319,8 @@ function _initCodeBtn() {
       node.nodeType === Node.TEXT_NODE
         ? node.parentElement
         : /** @type {Element} */ (node);
+    // Blok kodu: rozwinięcie <code> z <pre> zlewało wszystkie jego linie
+    if (element?.closest('pre')) return;
     const existingCode = element?.closest('code');
 
     // Toggle off — kursor jest w <code>, rozwijamy
@@ -304,11 +339,33 @@ function _initCodeBtn() {
       return;
     }
 
-    // Toggle on — owijamy selekcję (lub wstawiamy "code" jako placeholder)
-    const codeEl = document.createElement('code');
-    codeEl.textContent = sel.toString() || 'code';
+    if (!range.collapsed) {
+      const lines = _selectionByBlock(range);
+      if (!lines.length) return;
+      // Każdy akapit osobno. Jeden <code> na wszystkie wyciągał tekst
+      // z akapitów, punktów i komórek i zostawiał go luzem.
+      const codes = lines.map((r) => {
+        const code = document.createElement('code');
+        code.textContent = r.toString();
+        r.deleteContents();
+        r.insertNode(code);
+        return code;
+      });
+      if (codes.length > 1) {
+        sel.setBaseAndExtent(codes[0], 0, codes[codes.length - 1], 1);
+      } else {
+        range.setStartAfter(codes[0]);
+        range.collapse(true);
+        sel.removeAllRanges();
+        sel.addRange(range);
+      }
+      editor.focus();
+      return;
+    }
 
-    if (sel.toString()) range.deleteContents();
+    // Bez zaznaczenia wstawiamy "code" jako miejsce do wpisania
+    const codeEl = document.createElement('code');
+    codeEl.textContent = 'code';
     range.insertNode(codeEl);
     range.setStartAfter(codeEl);
     range.collapse(true);

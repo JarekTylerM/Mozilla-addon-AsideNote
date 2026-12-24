@@ -12,6 +12,8 @@ uruchamia kodu spoza paczki i nie ma przez co przyjąć poleceń z zewnątrz.
 Notatki leżą w profilu Firefoksa w postaci niezaszyfrowanej — to jedyne
 istotne ryzyko i jest opisane niżej razem z zaleceniami.
 
+Przed czym to chroni, a przed czym nie: [model zagrożeń](THREAT-MODEL.md).
+
 ---
 
 ## 1. Uprawnienia
@@ -83,17 +85,20 @@ Notatki to HTML, więc główną klasą ryzyka jest wstrzyknięcie skryptu
 (XSS) przez wklejoną treść. Warstwy ochrony:
 
 1. **Sanityzacja przy zapisie i przy odczycie** (`scripts/sanitize.js`) —
-   parsowanie w odłączonym dokumencie (`DOMParser`), biała lista tagów i
-   atrybutów per tag; wszystko spoza listy zamieniane na sam tekst. Żaden
+   parsowanie w odłączonym dokumencie (`DOMParser`) i biała lista tagów
+   oraz atrybutów per tag. Znacznik spoza listy znika, a zostaje jego
+   oczyszczona treść. Skrypty, style, ramki, SVG i pola formularzy znikają
+   razem z zawartością. Tabele przechodzą bez żadnych atrybutów. Żaden
    atrybut `on*` nie przechodzi.
-2. **Linki** — blokowane schematy `javascript:`, `data:`, `vbscript:`,
-   `file:`, `blob:`, `about:`, `resource:`; wymuszone `target="_blank"` i
-   `rel="noopener noreferrer"`.
+2. **Linki** — przechodzą wyłącznie `http:`, `https:`, `mailto:` i `tel:`
+   (lista dozwolonych, nie zakazanych), sprawdzane przy zapisie i ponownie
+   przy kliknięciu. Odpadają więc także `file:`, `ms-msdt:` czy
+   `search-ms:`. Wymuszone `target="_blank"` i `rel="noopener noreferrer"`.
 3. **CSP** — nawet gdyby coś przeszło przez sanityzację, przeglądarka nie
    wykona skryptu inline ani handlera zdarzenia.
 4. **Limity** (ochrona przed zawieszeniem przeglądarki): treść 50 KB,
    tytuł 200 znaków, wklejka 200 KB, plik importu 5 MB, import 2000
-   notatek / 500 tagów, kosz 2000 wpisów,
+   notatek / 500 tagów, kosz 2000 wpisów, tabela 20 kolumn przy wklejaniu,
    głębokość zagnieżdżenia 60.
 
 Komunikacja wewnętrzna (popup → tło) przyjmuje wiadomości wyłącznie od
@@ -119,7 +124,32 @@ ustawieniem:
 |---|---|---|
 | Eksport JSON | przycisk „Eksportuj dane” | plik niezaszyfrowany, zapisywany tam, gdzie wskaże użytkownik |
 | Schowek | „Kopiuj jako Markdown” / kopiowanie linku | tylko zapis do schowka, nigdy odczyt poza zdarzeniem wklejenia |
-| Powiadomienie systemowe | przypomnienie o zadaniu | tytuł zadania widoczny na ekranie i w centrum powiadomień systemu |
+| Powiadomienie systemowe | przypomnienie o zadaniu, poranne podsumowanie | tytuł zadania widoczny na ekranie i w centrum powiadomień systemu; da się ukryć w ustawieniach, w wersji WorkStation ukryty domyślnie |
+
+### Hasła i tokeny wklejone przez pomyłkę
+
+Panel rozpoznaje lokalnie typowe sekrety (klucze prywatne, tokeny GitHub,
+GitLab, AWS, Slack, JWT, nagłówki `Authorization`, wpisy „hasło: …”,
+`PASSWORD=…`, hasła w adresach) i pokazuje pasek z przyciskami „Ukryj”
+i „Zostaw”. Szybkie dodawanie ostrzega przed zapisem.
+
+Ograniczenia, o których audytor powinien wiedzieć:
+- to **ostrzeżenie, nie blokada ani DLP** — użytkownik może je pominąć,
+  a nietypowe hasło bez etykiety nie zostanie rozpoznane;
+- treść zapisuje się automatycznie, więc sekret może trafić do profilu na
+  czas między wklejeniem a kliknięciem „Ukryj”. Ujawniony sekret należy
+  zmienić, a nie tylko ukryć;
+- „Ukryj” da się cofnąć przez Ctrl+Z. Historia cofania żyje tylko w pamięci
+  otwartego panelu i znika po zmianie notatki lub zamknięciu panelu;
+- kosz i kopia sprzed importu nie są przeszukiwane.
+
+*Jak sprawdzić:* `scripts/secret-scan.js`, `tests/secret-scan.test.mjs`.
+
+### Czego rozszerzenie nie robi
+
+Nie szyfruje notatek własnym hasłem. Nie chroniłoby to przed złośliwym
+oprogramowaniem w odblokowanej sesji, a zapomniane hasło oznaczałoby
+utratę notatek. Ochroną danych na dysku jest BitLocker.
 
 ## 6. Zalecenia wdrożeniowe
 
@@ -147,7 +177,61 @@ ustawieniem:
 - **Kopie zapasowe** profilu Firefoksa obejmują notatki — traktuj je z tą
   samą klauzulą co resztę profilu.
 
-## 7. Zgłaszanie podatności
+## 7. Wersja WorkStation
+
+`npm run build:workstation` tworzy osobną paczkę do użytku w firmie:
+
+| Cecha | Wersja główna | WorkStation |
+|---|---|---|
+| ID (a więc i dane) | `asidenotes-tyler@addons.mozilla.org` | `asidenotes-tyler-workstation@addons.mozilla.org` |
+| Uprawnienia i CSP | — | identyczne |
+| Tytuły w powiadomieniach | widoczne (do wyłączenia) | domyślnie ukryte |
+| Okna prywatne | decyduje użytkownik | niedostępne (`incognito: not_allowed`) |
+| Własny adres aktualizacji | brak | brak |
+| Kod w paczce | zminifikowany | czytelny, zgodny ze źródłami |
+
+Obok paczki powstaje plik `.sha256`. Build z tego samego commita, przy tych
+samych końcach linii i wersjach Pythona/zlib, daje tę samą sumę, więc można
+potwierdzić, z jakich źródeł pochodzi paczka. Podpis Mozilli dokłada do niej
+pliki, dlatego suma podpisanego `.xpi` jest inna: porównuje się wtedy
+zawartość bez katalogu `META-INF`.
+
+Paczka bez `update_url` sprawdza aktualizacje w AMO. Żeby o każdej wersji
+decydował dział IT, trzeba zainstalować ją z serwera wewnętrznego i ustawić
+`"updates_disabled": true` w `ExtensionSettings`.
+
+**Zasady narzucane przez IT** (`policies.json` lub GPO), tylko do odczytu dla
+dodatku i niezależne od ustawień użytkownika oraz importu:
+
+```json
+{
+  "policies": {
+    "3rdparty": {
+      "Extensions": {
+        "asidenotes-tyler-workstation@addons.mozilla.org": {
+          "disableExport": true,
+          "forcePrivateNotifications": true
+        }
+      }
+    }
+  }
+}
+```
+
+- `disableExport` wyłącza eksport do pliku JSON. Kopiowanie treści notatki
+  do schowka nadal działa.
+- `forcePrivateNotifications` ukrywa tytuły w powiadomieniach bez możliwości
+  zmiany.
+
+Zmiana polityki może wymagać ponownego uruchomienia Firefoksa.
+
+*Jak sprawdzić:* `scripts/policy.js`, `tests/workstation.test.mjs`. Całą
+paczkę w prawdziwym Firefoksie sprawdza `npm run test:firefox`.
+
+**Retencja:** notatki i kosz nie są usuwane automatycznie. Jeśli polityka
+firmy wymaga okresu przechowywania, trzeba to ustalić przed wdrożeniem.
+
+## 8. Zgłaszanie podatności
 
 Zgłoszenia przez prywatny kanał autora repozytorium (GitHub Security
 Advisories lub kontakt podany w listingu AMO), nie przez publiczne

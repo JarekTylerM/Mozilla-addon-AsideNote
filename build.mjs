@@ -12,6 +12,10 @@
  * Wersja testowa do podpisania w AMO ("Na własną rękę"): node build.mjs --self
  * Output:         dist-self/ + asidenotes-dev-X.Y.Z.zip + updates/asidenotes-dev.json
  *
+ * Wersja do firmy: node build.mjs --workstation
+ * Output:         dist-workstation/ + asidenotes-workstation-X.Y.Z.zip + .sha256
+ *                 (bez minifikacji, własne ID, patrz docs/SECURITY.md)
+ *
  * Chrome i Edge (Manifest V3): node build.mjs --target=chromium
  * Output:         dist-chromium/ + asidenotes-chromium-X.Y.Z.zip
  *                 (--dev: dist-chromium-dev/ bez minifikacji i bez ZIP-a)
@@ -36,11 +40,13 @@ import { readFileSync, writeFileSync, mkdirSync, readdirSync,
          statSync, copyFileSync, existsSync, rmSync } from 'fs';
 import { join, extname, dirname, relative } from 'path';
 import { createWriteStream } from 'fs';
+import { createHash } from 'crypto';
 import { fileURLToPath } from 'url';
 import { execSync } from 'child_process';
 import { tmpdir } from 'os';
 import {
   toDevManifest,
+  toWorkstationManifest,
   toSelfDistributedManifest,
   withUpdateEntry,
   devUpdateLink,
@@ -57,6 +63,7 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = __dirname;
 const IS_SELF = process.argv.includes('--self');
 const IS_DEV = IS_SELF || process.argv.includes('--dev');
+const IS_WORKSTATION = process.argv.includes('--workstation');
 
 /** @param {string} name wartość z --name=wartość */
 function argValue(name) {
@@ -76,10 +83,14 @@ if (IS_CHROMIUM && IS_SELF) {
   console.error('--self dotyczy podpisywania w AMO — dla Chromium użyj --dev albo zwykłego builda');
   process.exit(1);
 }
+if (IS_WORKSTATION && (IS_DEV || IS_CHROMIUM)) {
+  console.error('--workstation to osobna paczka dla Firefoksa — bez --dev, --self i --target=chromium');
+  process.exit(1);
+}
 const PLATFORM_DIR = join(ROOT, 'platform', TARGET);
 const DIST_NAME = IS_CHROMIUM
   ? (IS_DEV ? 'dist-chromium-dev' : 'dist-chromium')
-  : (IS_SELF ? 'dist-self' : IS_DEV ? 'dist-dev' : 'dist');
+  : (IS_WORKSTATION ? 'dist-workstation' : IS_SELF ? 'dist-self' : IS_DEV ? 'dist-dev' : 'dist');
 const DIST = join(ROOT, DIST_NAME);
 
 // Tylko --self: wersja paczki testowej niezależna od wersji głównej z AMO,
@@ -313,6 +324,12 @@ function processFile(srcPath, relPath) {
       ? JSON.stringify(toManifest(JSON.parse(original)), null, 2)
       : original;
   }
+  else if (IS_WORKSTATION) {
+    // Bez minifikacji: audytor ma móc porównać paczkę ze źródłami
+    minified = relPath === 'manifest.json'
+      ? JSON.stringify(toWorkstationManifest(JSON.parse(original)), null, 2)
+      : original;
+  }
   else if (ext === '.js')   minified = minifyJS(original);
   else if (ext === '.css')  minified = minifyCSS(original);
   else if (ext === '.html') minified = minifyHTML(original);
@@ -386,7 +403,8 @@ function adaptForChromium(relPath, text) {
 const IGNORE = new Set([
   'node_modules', 'dist', 'dist-dev', 'dist-self', 'updates', 'tests', '.git', 'docs',
   'tools',          // skrypty dev (podgląd sidebara poza Firefoksem)
-  'dist-chromium', 'dist-chromium-dev',
+  'dist-chromium', 'dist-chromium-dev', 'dist-workstation',
+  'graphify-out',   // lokalny graf wiedzy — trafiał do paczki
   'platform',       // adaptery przeglądarek — dokładane niżej tylko dla swojego celu
   'build.mjs', 'build.js', 'build-dev-manifest.mjs',
   'package.json', 'package-lock.json',
@@ -401,7 +419,7 @@ function buildDir(dir) {
     // w ROOT (patrz zipPath niżej) i jest kasowany dopiero PO buildDir(ROOT),
     // więc bez tego filtra każdy build wpakowywał do dist/ paczkę poprzedniego
     // — a ta zawierała jeszcze wcześniejszą. Stąd 7,6 MB zamiast ~700 KB.
-    if (f.toLowerCase().endsWith('.zip')) return;
+    if (/\.(zip|xpi|sha256)$/i.test(f)) return;
     // Deklaracje typów TS (types.d.ts itp.) to artefakt dev (checkJs), nie
     // należą do rozszerzenia — przeglądarka ich nie używa.
     if (f.toLowerCase().endsWith('.d.ts')) return;
@@ -430,6 +448,7 @@ if (IS_DEV && !IS_CHROMIUM) write(join(DIST, DEV_ICON_PATH), DEV_ICON_SVG);
 // nie ładują się, a linter AMO odrzuca paczkę. Pakujemy Pythonem (zipfile zawsze
 // daje '/'), z fallbackiem na Info-ZIP; Compress-Archive tylko w ostateczności.
 const zipName = IS_CHROMIUM ? `asidenotes-chromium-${version}.zip`
+  : IS_WORKSTATION ? `asidenotes-workstation-${version}.zip`
   : IS_SELF ? `asidenotes-dev-${version}.zip` : `asidenotes-${version}.zip`;
 const zipPath = join(ROOT, zipName);
 
@@ -452,11 +471,15 @@ function _zipWithPython(py) {
     'import zipfile, os, sys',
     'dist, out = sys.argv[1], sys.argv[2]',
     "with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as z:",
-    '    for root, _dirs, files in os.walk(dist):',
+    '    for root, dirs, files in os.walk(dist):',
+    '        dirs.sort()',
     '        for f in sorted(files):',
     '            full = os.path.join(root, f)',
     "            arc = os.path.relpath(full, dist).replace(os.sep, '/')",
-    '            z.write(full, arc)',
+    // Stała data zamiast czasu pliku: te same źródła dają ten sam SHA-256
+    '            info = zipfile.ZipInfo(arc, (1980, 1, 1, 0, 0, 0))',
+    '            info.compress_type = zipfile.ZIP_DEFLATED',
+    "            with open(full, 'rb') as fh: z.writestr(info, fh.read())",
   ].join('\n');
   writeFileSync(helper, script, 'utf8');
   try {
@@ -484,6 +507,11 @@ if (!IS_DEV || IS_SELF) try {
   }
   const zipSize = statSync(zipPath).size;
   console.log(`\n📦 ${zipName} — ${(zipSize / 1024).toFixed(1)} KB`);
+  if (IS_WORKSTATION) {
+    const sha = createHash('sha256').update(readFileSync(zipPath)).digest('hex');
+    write(`${zipPath}.sha256`, `${sha}  ${zipName}\n`);
+    console.log(`   SHA-256: ${sha}`);
+  }
 } catch (e) {
   console.log(`\n⚠️  ZIP failed: ${e.message}`);
   console.log(`   dist/ jest gotowe — spakuj ręcznie.`);

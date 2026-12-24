@@ -105,6 +105,30 @@ export function withUpdateEntry(existing, version) {
   };
 }
 
+/* ── Wersja WorkStation (node build.mjs --workstation) ───────────────────
+   Do użytku w firmie: własne ID, więc osobne dane, brak update_url (wersję
+   przypina dział IT) i brak dostępu do okien prywatnych. Domyślne zachowania
+   rozpoznaje po ID scripts/policy.js. Po pierwszym podpisaniu tego ID nie da
+   się zmienić bez utraty notatek użytkowników. */
+
+export const WORKSTATION_ADDON_ID = 'asidenotes-tyler-workstation@addons.mozilla.org';
+export const WORKSTATION_NAME = 'AsideNotes WorkStation';
+
+/**
+ * @param {any} manifest manifest wersji głównej (nie jest zmieniany)
+ * @returns {any}
+ */
+export function toWorkstationManifest(manifest) {
+  const ws = structuredClone(manifest);
+  ws.name = WORKSTATION_NAME;
+  ws.version_name = `${manifest.version} WorkStation`;
+  ws.browser_specific_settings.gecko.id = WORKSTATION_ADDON_ID;
+  delete ws.browser_specific_settings.gecko.update_url;
+  ws.sidebar_action.default_title = WORKSTATION_NAME;
+  ws.incognito = 'not_allowed';
+  return ws;
+}
+
 /**
  * Manifest wersji głównej → manifest wersji testowej. Nie zmienia wejścia.
  * @param {any} manifest

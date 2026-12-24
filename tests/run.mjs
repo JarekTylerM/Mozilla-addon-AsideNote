@@ -28,6 +28,8 @@ const scriptsDir = fileURLToPath(new URL('../scripts', import.meta.url));
 const MIRRORED = [
   'parser',
   'sanitize',
+  'secret-scan',
+  'policy',
   'alarms',
   'storage',
   'quick-capture-core',

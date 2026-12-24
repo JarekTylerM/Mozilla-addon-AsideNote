@@ -452,9 +452,9 @@ export function saveActiveNote() {
   const cleanContent = sanitizeHTML(
     contentTooLong ? rawContent.slice(0, MAX_CONTENT_LEN) : rawContent,
   );
-  if (contentTooLong) {
-    document.dispatchEvent(new CustomEvent("noteContentTruncated"));
-  }
+  document.dispatchEvent(
+    new CustomEvent("noteContentSize", { detail: { length: rawContent.length } }),
+  );
 
   // Walidacja title — strip control chars, przytnij do MAX_TITLE_LEN.
   // Live feedback dla usera obsługuje osobny handler w app.js przez
@@ -1863,6 +1863,7 @@ function _renderNoteItem(note) {
     if (label) {
       const dueSpan = document.createElement("span");
       dueSpan.className = "note-item__due";
+      if (note.due < today.getTime()) dueSpan.classList.add("note-item__due--late");
       dueSpan.textContent = label;
       div.appendChild(dueSpan);
     }

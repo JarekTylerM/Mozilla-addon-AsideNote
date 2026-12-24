@@ -21,9 +21,7 @@
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
-
-const root = process.argv[2] || '.';
-const port = Number(process.argv[3] || 5199);
+import { fileURLToPath } from 'node:url';
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -102,7 +100,8 @@ function stub(messages) {
 `;
 }
 
-async function harness() {
+/** Strona podglądu: sidebar.html z zaślepką API. @param {string} root */
+export async function harness(root) {
   const html = await readFile(join(root, 'sidebar.html'), 'utf8');
   const raw = JSON.parse(
     await readFile(join(root, '_locales/pl/messages.json'), 'utf8'),
@@ -117,7 +116,13 @@ async function harness() {
   return html.replace(tag, () => stub(messages) + '    ' + tag);
 }
 
-createServer(async (req, res) => {
+/**
+ * Obsługa żądania — wspólna z testem losowym (tools/fuzz-editor.mjs).
+ * @param {import('node:http').IncomingMessage} req
+ * @param {import('node:http').ServerResponse} res
+ * @param {string} root
+ */
+export async function handlePreview(req, res, root) {
   const url = decodeURIComponent((req.url || '/').split('?')[0]);
   const rel = normalize(url).replace(/^([/\\])+/, '');
   try {
@@ -126,7 +131,7 @@ createServer(async (req, res) => {
         'content-type': TYPES['.html'],
         'cache-control': 'no-store',
       });
-      res.end(await harness());
+      res.end(await harness(root));
       return;
     }
     const buf = await readFile(join(root, rel || 'sidebar.html'));
@@ -140,8 +145,14 @@ createServer(async (req, res) => {
     res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' });
     res.end('404 ' + rel);
   }
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const root = process.argv[2] || '.';
+  const port = Number(process.argv[3] || 5199);
   // Tylko ten komputer: bez hosta serwer słuchał na wszystkich interfejsach
   // i każdy w tej samej sieci mógł czytać pliki repozytorium
-}).listen(port, '127.0.0.1', () =>
-  console.log(`preview: http://localhost:${port}/preview-harness.html`),
-);
+  createServer((req, res) => handlePreview(req, res, root)).listen(port, '127.0.0.1', () =>
+    console.log(`preview: http://localhost:${port}/preview-harness.html`),
+  );
+}

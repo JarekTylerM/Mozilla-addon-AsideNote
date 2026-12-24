@@ -27,6 +27,7 @@ import { DROPPED_TAGS } from './sanitize.js';
 import { looksLikeCode } from './editor-code-detect.js';
 import { restoreExportMarkers } from './editor-copy-export.js';
 import { _normalizeListNesting } from './editor-selection.js';
+import { canonicalTable, isDataTable } from './editor-table.js';
 
 const ELEMENT = 1;
 const TEXT = 3;
@@ -562,7 +563,8 @@ function _simplifyInline(root, doc) {
 /* ── Tabele ───────────────────────────────────────────────────── */
 
 /**
- * Tabela → akapity. Wiersz z prostych komórek to jeden akapit
+ * Tabela z danymi zostaje tabelą (editor-table.js: isDataTable). Tabele
+ * układu — maile, stopki, newslettery — rozkładamy na akapity: wiersz z prostych komórek to jeden akapit
  * "komórka | komórka" (nagłówki pogrubione). Komórki z większą treścią
  * (tabele układu w mailach, stopki) dostają własne bloki.
  * Od najgłębszych — zagnieżdżona tabela musi być już blokami, zanim
@@ -580,6 +582,10 @@ function _convertTables(root, doc) {
     const caption = Array.from(table.children).find((c) => c.tagName === 'CAPTION');
     if (caption && (caption.textContent ?? '').trim()) {
       out.push(_rename(caption, 'p', doc));
+    }
+    if (isDataTable(table)) {
+      table.replaceWith(...out, canonicalTable(table, doc));
+      continue;
     }
 
     const rows = Array.from(table.querySelectorAll('tr')).filter(
@@ -661,7 +667,8 @@ function _blockify(container, doc) {
       _normalizePre(el, doc);
       continue;
     }
-    if (tag === 'DETAILS' || tag === 'HR' || tag === 'UL' || tag === 'OL') continue;
+    // Tabela jest już w naszym kształcie (_convertTables)
+    if (/^(DETAILS|HR|UL|OL|TABLE)$/.test(tag)) continue;
     if (/^H[4-6]$/.test(tag)) {
       el = _rename(el, 'h3', doc);
     } else if (PARA_TAGS.has(tag)) {

@@ -274,6 +274,8 @@ body:has(#main-view.zen-mode) #panel-btn:hover {
 #main-view.list-expanded #title-capture-preview,
 #main-view.list-expanded #due-wrapper,
 #main-view.list-expanded #editor-container,
+#main-view.list-expanded #secret-bar,
+#main-view.list-expanded #table-bar,
 #main-view.list-expanded #tag-selector {
   display: none !important;
 }

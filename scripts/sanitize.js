@@ -56,6 +56,17 @@ export function normalizeTagName(name) {
 // Poprzedni limit 100 KB przy MAX_IMPORT_NOTES=10 000 dawał ~1 GB.
 export const MAX_CONTENT_LEN = 50_000;
 
+/**
+ * Jak blisko limitu jest treść. Ostrzegamy od 90%: komunikat dopiero po
+ * przekroczeniu mówił o tekście, który już się nie zapisał.
+ * @param {number} length długość HTML notatki
+ * @returns {'ok'|'near'|'over'}
+ */
+export function contentSizeLevel(length) {
+  if (length > MAX_CONTENT_LEN) return 'over';
+  return length >= MAX_CONTENT_LEN * 0.9 ? 'near' : 'ok';
+}
+
 // Górny limit surowego HTML ze schowka przy WKLEJANIU (przed sanityzacją).
 // Wyższy niż MAX_CONTENT_LEN, bo surowy HTML ze stron jest markup-heavy i
 // sanitizeHTML redukuje go do właściwej treści — to guard na paste-bomb ze
@@ -352,6 +363,14 @@ export const ALLOWED_TAGS = new Set([
   'HR',
   'DETAILS',
   'SUMMARY',
+  // Tabele bez żadnych atrybutów: także bez colspan/rowspan (editor-table.js
+  // rozkłada scalone komórki przy wklejaniu)
+  'TABLE',
+  'THEAD',
+  'TBODY',
+  'TR',
+  'TH',
+  'TD',
 ]);
 
 // Tylko href dla <a>. Wszystkie inne atrybuty obcinane.
@@ -567,7 +586,7 @@ function _cleanNode(node, doc, depth) {
 /** Elementy, po których treść zaczyna nową linię. */
 const PREVIEW_BREAK_TAGS = new Set([
   'P', 'DIV', 'H1', 'H2', 'H3', 'LI', 'UL', 'OL',
-  'BLOCKQUOTE', 'PRE', 'DETAILS', 'SUMMARY', 'HR',
+  'BLOCKQUOTE', 'PRE', 'DETAILS', 'SUMMARY', 'HR', 'TABLE', 'TR',
 ]);
 
 /**
@@ -606,6 +625,8 @@ export function htmlToPreviewText(html) {
       if (breaks && out && !out.endsWith('\n')) out += '\n';
       walk(el);
       if (breaks) out += '\n';
+      // Komórki w jednej linii, ale nie sklejone ("NIPPL123")
+      else if (el.tagName === 'TD' || el.tagName === 'TH') out += ' ';
     }
   };
   walk(doc.body);

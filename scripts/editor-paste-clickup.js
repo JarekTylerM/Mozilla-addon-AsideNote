@@ -314,6 +314,12 @@ export function preprocessClickUp(html) {
       continue;
     }
 
+    // Tabela w opakowaniu — jako akapit straciłaby wiersze i kolumny
+    if (tag === "DIV" && el.querySelector("table")) {
+      result.appendChild(_cleanNode(el));
+      continue;
+    }
+
     // Paragrafy (ql-block)
     if (tag === "DIV") {
       const clean = _cleanNode(el);

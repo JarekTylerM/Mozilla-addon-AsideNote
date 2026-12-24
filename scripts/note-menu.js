@@ -54,7 +54,7 @@ export function normalizePinnedActions(value) {
  * jest widoczny, ale nieaktywny, bo nie ma czego ukończyć.
  *
  * Symbol przy tytule znika, gdy to samo działanie jest przypięte: ikona sama
- * pokazuje wtedy stan, a dwa złote symbole obok siebie mówiłyby to samo.
+ * pokazuje wtedy stan, a dwa symbole obok siebie mówiłyby to samo.
  *
  * @param {HeaderStateInput} input
  */

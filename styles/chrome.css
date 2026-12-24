@@ -38,6 +38,53 @@
   background: var(--danger-bg);
 }
 
+/* ── Wykryte hasło lub klucz ───────────────────── */
+/* Bursztyn, nie czerwień: to podpowiedź, a nie błąd */
+
+.secret-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 8px;
+  padding: 6px 10px;
+  background: var(--callout-warning-bg);
+  border: 1px solid var(--callout-warning-bar);
+  border-radius: var(--radius-md);
+  font-size: var(--text-sm);
+  color: var(--text);
+}
+
+.secret-bar[hidden] {
+  display: none;
+}
+
+.secret-bar__text {
+  flex: 1 1 180px;
+}
+
+/* Wąski panel: opis w całej szerokości, oba przyciski razem pod nim */
+@media (max-width: 380px) {
+  .secret-bar__text {
+    flex-basis: 100%;
+  }
+}
+
+.secret-bar__btn {
+  flex: none;
+  min-height: 24px;
+  padding: 2px 10px;
+  background: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  font-size: var(--text-sm);
+}
+
+.secret-bar__btn:hover {
+  background: var(--callout-warning-bg);
+}
+
 /* ── Toast "Przeniesiono do kosza" + Cofnij ───── */
 
 .undo-toast {

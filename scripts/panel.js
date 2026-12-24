@@ -18,7 +18,6 @@ import {
   state,
   renderList,
   saveActiveNote,
-  selectNote,
   restoreDeletedNote,
   setPinnedActions,
 } from "./notes.js";
@@ -42,8 +41,8 @@ import { t } from "./i18n.js";
 import { setTooltipsEnabled } from "./tooltip.js";
 import { createFocusTrap } from "./focus-trap.js";
 import { lastExportInfo } from "./last-export.js";
+import { hidesNotificationTitles, isWorkstationBuild } from "./policy.js";
 import {
-  sanitizeHTML,
   sanitizeImportedNote,
   sanitizeImportedTag,
   MAX_TAG_NAME_LEN,
@@ -1041,7 +1040,36 @@ function _buildExportJson() {
   return JSON.stringify(data, null, 2);
 }
 
+/** Zakaz eksportu z polityki IT — ustawia applyPolicy */
+let _exportDisabled = false;
+
+/**
+ * Zasady działu IT (policy.js) i domyślne wersji WorkStation.
+ * @param {import("./policy.js").Policy} policy
+ * @param {Record<string, any>} settings
+ */
+export function applyPolicy(policy, settings) {
+  _exportDisabled = policy.disableExport;
+  _byInput("export-btn").disabled = _exportDisabled;
+  _byId("export-disabled").hidden = !_exportDisabled;
+  _byId("last-export-info").hidden = _exportDisabled;
+
+  const toggle = _byInput("private-notifications-toggle");
+  toggle.checked = hidesNotificationTitles(
+    settings,
+    policy,
+    isWorkstationBuild(browser.runtime.id),
+  );
+  toggle.disabled = policy.forcePrivateNotifications;
+  _byId("private-notifications-forced").hidden = !policy.forcePrivateNotifications;
+  toggle.onchange = () => {
+    saveUiSettings({ privateNotifications: toggle.checked });
+  };
+}
+
 function _exportData() {
+  // Nie tylko wyszarzony przycisk: zakaz obowiązuje każdą drogę do eksportu
+  if (_exportDisabled) return;
   const blob = new Blob([_buildExportJson()], {
     type: "application/json",
   });

@@ -12,7 +12,7 @@ html {
 body {
   /* Krój z ustawień — reszta UI dziedziczy albo używa font-family: inherit */
   font-family: var(--font-ui);
-  background: radial-gradient(ellipse at top, var(--bg), var(--surface) 100%);
+  background: var(--canvas);
   color: var(--text);
   /* Dół: sam odstęp od krawędzi okna. Pasek ikon (#bottom-bar) jest ostatnim
      wierszem tego flexa i zajmuje miejsce sam — nic nie musi już rezerwować
@@ -23,6 +23,13 @@ body {
   overflow: hidden;
   display: flex;
   flex-direction: column;
+}
+
+/* Cienkie paski przewijania: w panelu 300 px zwykły pasek zabierał tyle, co
+   dwie litery tytułu w każdym wierszu */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
 }
 
 .main-view-padded {
@@ -44,8 +51,8 @@ button {
 /* ── Typografia treści ───────────────────────── */
 
 code {
-  background: var(--code-bg);
-  color: var(--code-text);
+  background: var(--code-inline-bg);
+  color: var(--code-inline-text);
   padding: 2px 6px;
   border-radius: var(--radius-sm);
   font-family: var(--font-mono);

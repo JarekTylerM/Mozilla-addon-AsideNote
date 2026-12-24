@@ -4,6 +4,8 @@ dist-dev/
 dist-self/
 dist-chromium/
 dist-chromium-dev/
+dist-workstation/
+*.sha256
 *.zip
 *.xpi
 
@@ -39,6 +41,8 @@ tests/command-shortcuts.mjs
 tests/shortcut-keys.mjs
 tests/shortcut-editor.mjs
 tests/editor-code-detect.mjs
+tests/secret-scan.mjs
+tests/policy.mjs
 
 # System
 .DS_Store

@@ -79,6 +79,24 @@ async function scheduleDigest() {
   browser.alarms.create(DIGEST_ALARM, { when });
 }
 
+/* ── Powiadomienia bez tytułów ──────────────────────────────────
+   Tytuł zadania trafia do centrum powiadomień i na ekran blokady. Kolejność:
+   polityka IT → wybór użytkownika → domyślnie włączone w wersji WorkStation.
+   KOPIA reguły z policy.js::hidesNotificationTitles (background nie jest ESM). */
+const IS_WORKSTATION = /-workstation@/.test(browser.runtime.id);
+
+/** @param {any} uiSettings */
+async function _hideTitles(uiSettings) {
+  try {
+    const policy = await browser.storage.managed.get();
+    if (policy.forcePrivateNotifications === true) return true;
+  } catch {
+    // brak polityki dla tego dodatku
+  }
+  const own = uiSettings?.privateNotifications;
+  return typeof own === "boolean" ? own : IS_WORKSTATION;
+}
+
 async function showDigest() {
   const now = new Date();
   // Znacznik PRZED pokazaniem — nawet przy wyłączonym ustawieniu albo pustej
@@ -102,10 +120,13 @@ async function showDigest() {
   if (today.length === 0 && overdue.length === 0) return;
 
   const fallback = browser.i18n.getMessage("note_untitled") || "—";
-  const lines = today
-    .slice(0, 5)
-    .map((n) => "• " + ((typeof n.title === "string" && n.title.trim()) || fallback));
-  if (today.length > 5) lines.push(`… +${today.length - 5}`);
+  const hideTitles = await _hideTitles(res.uiSettings);
+  const lines = hideTitles
+    ? [browser.i18n.getMessage("notif_private_body")]
+    : today
+        .slice(0, 5)
+        .map((n) => "• " + ((typeof n.title === "string" && n.title.trim()) || fallback));
+  if (!hideTitles && today.length > 5) lines.push(`… +${today.length - 5}`);
   if (overdue.length > 0) {
     lines.push(browser.i18n.getMessage("notif_digest_overdue", [String(overdue.length)]));
   }
@@ -137,7 +158,8 @@ const IS_DEV_BUILD = /-dev@/.test(browser.runtime.id);
 // przeglądarki, więc zainstalowana wersja nie odziedziczy tego znacznika.
 browser.runtime.onInstalled.addListener((details) => {
   browser.storage.session.set({
-    tempOverInstalled: !!details.temporary && !IS_DEV_BUILD,
+    // WorkStation ma własne ID i do podpisania jest zawsze ładowany tymczasowo
+    tempOverInstalled: !!details.temporary && !IS_DEV_BUILD && !IS_WORKSTATION,
   });
 });
 
@@ -151,7 +173,8 @@ browser.alarms.onAlarm.addListener(async (alarm) => {
     }
     return;
   }
-  const res = await browser.storage.local.get("notes");
+  const res = await browser.storage.local.get(["notes", "uiSettings"]);
+  const hideTitle = await _hideTitles(res.uiSettings);
   const note = /** @type {Note[]} */ (res.notes || []).find(
     (n) => n.id === alarm.name,
   );
@@ -179,7 +202,7 @@ browser.alarms.onAlarm.addListener(async (alarm) => {
     ),
     title:
       (IS_DEV_BUILD ? "AsideNotes DEV: " : "AsideNotes: ") +
-      (note?.title || browser.i18n.getMessage("notif_title_fallback")),
+      ((!hideTitle && note?.title) || browser.i18n.getMessage("notif_title_fallback")),
     message,
   });
 });

@@ -42,9 +42,27 @@ let lastSnapshotHTML = null;
 function _captureSnapshot() {
   if (!editor) return null;
   return {
-    html: editor.innerHTML,
+    html: _contentHTML(editor),
     selection: _captureSelection(),
   };
+}
+
+/**
+ * Treść bez podpowiedzi „Pisz lub wpisz /”. Podpowiedź pojawia się chwilę po
+ * operacji i dawała osobny krok: pierwszy Ctrl+Z cofał ją, a nie operację.
+ * Na kopii drzewa, nie regexem — ten sam napis może być treścią notatki.
+ * @param {HTMLElement} root
+ */
+function _contentHTML(root) {
+  const copy = /** @type {HTMLElement} */ (root.cloneNode(true));
+  for (const p of copy.querySelectorAll('[data-empty-placeholder], .is-empty-focused')) {
+    p.removeAttribute('data-empty-placeholder');
+    p.classList.remove('is-empty-focused');
+    if (!p.classList.length) p.removeAttribute('class');
+  }
+  // spellcheck dokłada obserwator w editor.js; jako różnica kasowałby Ctrl+Y
+  for (const el of copy.querySelectorAll('[spellcheck]')) el.removeAttribute('spellcheck');
+  return copy.innerHTML;
 }
 
 function _captureSelection() {
@@ -203,12 +221,14 @@ export function checkpoint() {
 }
 
 export function undo() {
-  // Anuluj pending typing snapshot, zapisz aktualny stan jeśli się zmienił
+  // Zapisz aktualny stan, jeśli się zmienił (_pushSnapshot pomija duplikaty).
+  // Także bez trwającego pisania: wyjście z listy zmienia treść bez zdarzenia
+  // input i Ctrl+Y nie miało czego przywrócić.
   if (typingTimer) {
     clearTimeout(typingTimer);
     typingTimer = null;
-    _pushSnapshot();
   }
+  _pushSnapshot();
 
   if (undoStack.length <= 1) return false; // Pierwszy snapshot to stan inicjalny — nie cofamy
 
