@@ -136,7 +136,7 @@
   font-size: var(--text-sm);
   font-family: inherit;
   color: var(--text-3);
-  background: var(--surface);
+  background: var(--field);
   border: none;
   cursor: pointer;
   text-align: left;
@@ -219,7 +219,7 @@
 .due-bar__postpone {
   flex-shrink: 0;
   padding: 0 8px;
-  background: var(--surface);
+  background: var(--field);
   border: none;
   border-left: 1px solid var(--border);
   color: var(--text-2);
@@ -241,7 +241,7 @@
 .due-bar__clear {
   width: 28px;
   flex-shrink: 0;
-  background: var(--surface);
+  background: var(--field);
   border: none;
   border-left: 1px solid var(--border);
   cursor: pointer;
@@ -675,6 +675,103 @@ ul[data-list='checklist'] li[data-checked='true'] {
   text-decoration: line-through;
 }
 
+/* Ciemny motyw: pole jest jasne, więc ptaszek musi być ciemny (biały ginął) */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) ul[data-list='checklist'] li[data-checked='true']::before {
+    background-image: var(--check-dark);
+  }
+}
+:root[data-theme='dark'] ul[data-list='checklist'] li[data-checked='true']::before {
+  background-image: var(--check-dark);
+}
+:root {
+  --check-dark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath stroke='%23141414' stroke-width='1.8' fill='none' d='M2 6l3 3 5-5'/%3E%3C/svg%3E");
+}
+
+/* ── Tabela ─────────────────────────────────────
+   Szeroka przewija się w poziomie sama, a tekst notatki zostaje na miejscu.
+   Kreski ciche (tło), nagłówek wyróżnia grubość i tło, nie kolor. */
+#editor table {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  margin: 6px 0;
+  overflow-x: auto;
+  border-collapse: collapse;
+  font-size: var(--text-md);
+  line-height: var(--lh-base);
+}
+#editor :is(th, td) {
+  min-width: 5.5em;
+  max-width: 18em;
+  padding: 4px 8px;
+  border: 1px solid color-mix(in srgb, var(--text) 18%, transparent);
+  text-align: left;
+  vertical-align: top;
+  /* break-word, nie anywhere: słowo wyznacza szerokość kolumny, a tabela
+     się przewija. "Wymaga-ne" czytało się gorzej niż przewinięcie. */
+  overflow-wrap: break-word;
+}
+#editor th {
+  background: var(--surface);
+  font-weight: 600;
+}
+#editor :is(th, td):focus-within {
+  outline: none;
+}
+/* W komórce nie ma nagłówków, list ani kodu — te przyciski wracają po wyjściu */
+#toolbar[data-in-table]
+  :is(#format-block-split, .toolbar-split:has(#list-arrow), #codeblock-btn, #blockquote-split,
+    [data-cmd="insertHorizontalRule"]) {
+  opacity: 0.35;
+  pointer-events: none;
+}
+
+.table-bar {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 14px;
+  padding: 4px 10px 2px;
+  font-size: var(--text-sm);
+  color: var(--text-2);
+}
+.table-bar__group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.table-bar__label {
+  margin-right: 2px;
+}
+.table-bar__btn {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  background: var(--field);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  font-size: var(--text-base);
+  line-height: 1;
+}
+.table-bar__btn:hover {
+  background: var(--surface-hover);
+}
+.table-bar__btn--remove {
+  margin-left: auto;
+  border: none;
+  background: var(--text-2);
+  opacity: var(--icon-rest-opacity);
+  mask-size: 15px;
+  mask-repeat: no-repeat;
+  mask-position: center;
+}
+.table-bar__btn--remove:is(:hover, :focus-visible) {
+  background: var(--danger);
+  opacity: 1;
+}
+
 /* ── Editor empty line placeholder ──────────────── */
 :root:not([data-editor-placeholder='off']) #editor > p.is-empty-focused::before,
 :root:not([data-editor-placeholder='off']) #editor.is-empty-focused::before {
@@ -784,7 +881,7 @@ summary:empty::after {
 }
 
 #editor pre::before {
-  content: 'Code';
+  content: var(--label-code, 'Code');
   display: block;
   font-family:
     system-ui,
@@ -796,7 +893,7 @@ summary:empty::after {
   text-transform: uppercase;
   margin-bottom: 6px;
   padding-left: 20px;
-  color: var(--code-border);
+  color: #9399b2; /* 5,8:1 na --code-bg; --code-border dawał ok. 3,3:1 */
   background-size: 14px 14px;
   background-repeat: no-repeat;
   background-position: left center;
@@ -969,6 +1066,17 @@ summary:empty::after {
 
 /* ── Callout blocks ──────────────────────── */
 
+/* Podpisy ramek po polsku (i18n.js ustawia lang na <html>). Te same słowa co
+   callout_* w _locales/pl; własny podpis użytkownika nadal ma pierwszeństwo. */
+:root:lang(pl) {
+  --label-note: 'Notatka';
+  --label-tip: 'Wskazówka';
+  --label-important: 'Ważne';
+  --label-warning: 'Ostrzeżenie';
+  --label-caution: 'Uwaga';
+  --label-code: 'Kod';
+}
+
 /* Plain blockquote */
 blockquote {
   border-left: 3px solid var(--quote-bar);
@@ -986,6 +1094,9 @@ blockquote[data-callout] {
   padding: 8px 12px 8px 14px;
   margin: 6px 0;
   color: var(--text);
+  /* Kursywa zostaje cytatom: dłuższy tekst kursywą czyta się trudniej,
+     zwłaszcza przy dysleksji, a ramka ma być czytelna */
+  font-style: normal;
 }
 
 /* Label nad treścią — ikona + nazwa callouta */
@@ -1008,7 +1119,7 @@ blockquote[data-callout='note'] {
   border-left-color: var(--callout-note-bar);
 }
 blockquote[data-callout='note']::before {
-  content: attr(data-callout-label, 'Note');
+  content: attr(data-callout-label, var(--label-note, 'Note'));
   color: var(--callout-note-title);
   background-image: var(--callout-note-icon);
 }
@@ -1019,7 +1130,7 @@ blockquote[data-callout='tip'] {
   border-left-color: var(--callout-tip-bar);
 }
 blockquote[data-callout='tip']::before {
-  content: attr(data-callout-label, 'Tip');
+  content: attr(data-callout-label, var(--label-tip, 'Tip'));
   color: var(--callout-tip-title);
   background-image: var(--callout-tip-icon);
 }
@@ -1029,7 +1140,7 @@ blockquote[data-callout='important'] {
   border-left-color: var(--callout-important-bar);
 }
 blockquote[data-callout='important']::before {
-  content: attr(data-callout-label, 'Important');
+  content: attr(data-callout-label, var(--label-important, 'Important'));
   color: var(--callout-important-title);
   background-image: var(--callout-important-icon);
 }
@@ -1040,7 +1151,7 @@ blockquote[data-callout='warning'] {
   border-left-color: var(--callout-warning-bar);
 }
 blockquote[data-callout='warning']::before {
-  content: attr(data-callout-label, 'Warning');
+  content: attr(data-callout-label, var(--label-warning, 'Warning'));
   color: var(--callout-warning-title);
   background-image: var(--callout-warning-icon);
 }
@@ -1051,7 +1162,7 @@ blockquote[data-callout='caution'] {
   border-left-color: var(--callout-caution-bar);
 }
 blockquote[data-callout='caution']::before {
-  content: attr(data-callout-label, 'Caution');
+  content: attr(data-callout-label, var(--label-caution, 'Caution'));
   color: var(--callout-caution-title);
   background-image: var(--callout-caution-icon);
 }

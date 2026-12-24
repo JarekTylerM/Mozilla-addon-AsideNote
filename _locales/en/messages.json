@@ -1656,7 +1656,7 @@
     "message": "Checklist"
   },
   "toolbar_checklist_title": {
-    "message": "Task list · -[ ] + space"
+    "message": "Task list · - [ ] + space"
   },
   "toolbar_clearFormat": {
     "message": "Clear formatting"
@@ -2201,5 +2201,62 @@
   },
   "editor_dragHandle_line": {
     "message": "Drag to move this line — within the quote or out of it · Alt+↑/↓. Grab the whole quote with the handle at the note's very edge"
+  },
+  "secretBar_text": {
+    "message": "This looks like a password or key. Notes are not encrypted."
+  },
+  "secretBar_mask": {
+    "message": "Hide"
+  },
+  "secretBar_keep": {
+    "message": "Keep"
+  },
+  "panel_reminders_private": {
+    "message": "Hide task titles in notifications"
+  },
+  "policy_forced": {
+    "message": "Set by your IT department."
+  },
+  "policy_exportDisabled": {
+    "message": "Export is turned off by your IT department."
+  },
+  "notif_private_body": {
+    "message": "Open AsideNotes to see your tasks."
+  },
+  "slash_cmd_table": {
+    "message": "Table"
+  },
+  "shortcuts_markdown_table": {
+    "message": "→ Table (press Enter)"
+  },
+  "tableBar_row": {
+    "message": "Row"
+  },
+  "tableBar_col": {
+    "message": "Column"
+  },
+  "tableBar_rowAdd": {
+    "message": "Add row below"
+  },
+  "tableBar_rowRemove": {
+    "message": "Delete row"
+  },
+  "tableBar_colAdd": {
+    "message": "Add column to the right"
+  },
+  "tableBar_colRemove": {
+    "message": "Delete column"
+  },
+  "tableBar_remove": {
+    "message": "Delete table"
+  },
+  "validation_contentNearLimit": {
+    "message": "This note is close to the $MAX$ KB limit. Continue in a new one.",
+    "placeholders": {
+      "max": {
+        "content": "$1",
+        "example": "50"
+      }
+    }
   }
 }

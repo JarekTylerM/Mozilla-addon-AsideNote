@@ -17,9 +17,11 @@ What changed in each version, in plain words: [CHANGELOG.md](CHANGELOG.md) (Poli
 
 **Notes and tasks in one list.** A task is a note with a due date, an optional time, a reminder, and a recurrence rule. Toggle a note into a task and back at any time.
 
-**Rich-text editor** with a slash menu (`/`), inline markdown shortcuts, and 16 block commands: headings, bullet/numbered/checklist lists, toggle lists, code blocks, quotes, links, and five callout styles (Note, Tip, Important, Warning, Caution). Escape a marker with `\` to keep it literal.
+**Rich-text editor** with a slash menu (`/`), inline markdown shortcuts, and 17 block commands: headings, bullet/numbered/checklist lists, toggle lists, code blocks, quotes, links, tables, and five callout styles (Note, Tip, Important, Warning, Caution). Escape a marker with `\` to keep it literal.
 
-**Markdown round-trip.** `Alt+K` copies a note as Markdown; pasting Markdown back converts it to formatting — headings, lists (nested, numbered, task), quotes, callouts, fenced code, inline emphasis and links. Conversion only fires when the text actually opens a block, and never inside a code block. Tables and images stay literal: neither is in the sanitiser whitelist (see [Security model](#security-model)).
+**Markdown round-trip.** `Alt+K` copies a note as Markdown; pasting Markdown back converts it to formatting — headings, lists (nested, numbered, task), quotes, callouts, fenced code, inline emphasis and links. Conversion only fires when the text actually opens a block, and never inside a code block. Images stay literal: they are not in the sanitiser whitelist (see [Security model](#security-model)).
+
+**Tables.** Type `| Field | Type |` and press `Enter`, or pick Table from the `/` menu. `Tab` moves to the next cell, `Enter` goes down and adds a row, `Enter` in an empty row leaves the table. Markdown tables, tab-separated text (SQL results) and tables copied from other apps paste as tables; layout tables from e-mails still become plain text. The first row is always the header, as Markdown requires; merged cells are split and column alignment is not kept.
 
 **Quick capture** from the toolbar popup or the sidebar — a single input that parses natural language, with a live preview of what you are about to create:
 
@@ -43,7 +45,9 @@ The same syntax works in the **title of an open note**: the line under the title
 
 **Tags** with colours, filtering, and search across titles and content.
 
-**Reminders** via `alarms` + desktop `notifications`, with recurrence: daily, weekly, monthly, yearly, or a custom set of weekdays.
+**Password notice.** Text that looks like a password, token or private key gets a quiet bar under the note: **Hide** replaces it with dots, **Keep** dismisses the bar. Detection is local and never blocks typing. Notes are not encrypted, so a leaked secret should be changed, not only hidden.
+
+**Reminders** via `alarms` + desktop `notifications`, with recurrence: daily, weekly, monthly, yearly, or a custom set of weekdays. Task titles can be left out of notifications (Settings → General → Reminders).
 
 **Two screens** — the list fills the panel; an open note gets the whole panel too, and `←` or `Esc` takes you back. **Zen mode** (tasks only), collapsible sections (Today, To catch up, Done…), and per-note cursor resume — reopen a note and the caret is where you left it.
 
@@ -53,7 +57,7 @@ The same syntax works in the **title of an open note**: the line under the title
 
 **Readable typeface option.** Settings → Appearance lets you switch the whole interface from the system font to **Lexend**, a typeface designed for reading fluency — wider letter spacing and more distinct letter shapes, which can help with dyslexia, low vision and eye strain. The font ships inside the package (latin + latin-ext subsets, ~74 KB); nothing is ever fetched from a CDN, so switching it leaks no request.
 
-**Bilingual UI** — English and Polish, 515 translated strings each.
+**Bilingual UI** — English and Polish, 658 translated strings each. The language follows the browser, and so do the words quick capture understands: an English Firefox reads `tomorrow`, not `jutro`.
 
 ---
 
@@ -95,6 +99,8 @@ node build.mjs      # → dist/ and asidenotes-<version>.zip
 
 Requires **Firefox 120+** (`strict_min_version`).
 
+**WorkStation** (company use): `npm run build:workstation` → `dist-workstation/`, a ZIP and its `.sha256`. Separate add-on ID and data, unminified code, notification titles hidden by default, and two settings an IT department can enforce. See [docs/SECURITY.md](docs/SECURITY.md), section 7.
+
 **Chrome and Edge** (Manifest V3, Chrome/Edge 116+): `npm run build:chromium` → `dist-chromium/` and `asidenotes-chromium-<version>.zip`. The code is shared; browser differences live in [platform/chromium/](platform/chromium/README.md), which also covers publishing to Chrome Web Store and Edge Add-ons.
 
 ---
@@ -114,6 +120,10 @@ Requires **Firefox 120+** (`strict_min_version`).
 | `Ctrl+Z` / `Ctrl+Shift+Z` / `Ctrl+Y` | Undo / redo / redo |
 | `Ctrl+V` / `Ctrl+Shift+V` | Paste (Markdown becomes formatting) / paste as plain text |
 | `Ctrl+S` | Save now (autosave runs anyway) |
+| `Alt+↑` / `Alt+↓` | Move the block, list item or selection |
+| `Tab` / `Shift+Tab` | Indent a list item or a line of code; next / previous table cell |
+| `Enter` on an empty line | Leave a list, quote or table |
+| Select text, then `` ` ``, `*` or `~` | Code, italic (again: bold), strikethrough |
 
 The first two work browser-wide, so they can clash with another app or add-on. Change them in the sidebar: **Shortcuts** panel → **Change** → press the new combination (**Default** puts `Alt+Shift+Q` back). In Chrome and Edge, use `chrome://extensions/shortcuts`.
 
@@ -134,12 +144,33 @@ Vanilla ES modules, zero frameworks, no bundler. TypeScript is used as a *type c
 Three gates must be green before any change lands:
 
 ```bash
-npm test           # 696 tests, plain Node — no test framework
+npm test           # plain Node — no test framework
 npm run typecheck  # tsc --noEmit, strict, checkJs
 node build.mjs     # minify + package
 ```
 
 `tests/run.mjs` regenerates the `tests/*.mjs` mirrors from `scripts/*.js` on every run, so the suite always exercises current source. Those mirrors are gitignored — never edit them by hand.
+
+### Random editor test
+
+```bash
+npm run test:fuzz                          # every browser found: Firefox, Edge, Chrome
+npm run test:fuzz -- --seconds=300         # search longer
+npm run test:fuzz -- --browser=firefox --seed=1381 --runs=1   # replay a failure
+```
+
+jsdom cannot edit text, so `npm test` misses bugs where typing, the browser, undo and tables meet. This test drives the real editor in a headless browser: it types, pastes, selects and undoes at random, and after every step checks that the document still has a valid shape. At the end of a run it also checks that saving keeps the text and that undoing everything and redoing it gives the same note. Run it after any change to `scripts/editor*.js` or `scripts/undo.js`.
+
+It takes about 40 seconds and is separate from `npm test` because it needs an installed browser. The browser uses a temporary profile that is removed afterwards. Key presses are simulated, so check keyboard layouts and dead keys by hand.
+
+### The real add-on in Firefox
+
+```bash
+npm run test:firefox                       # builds the WorkStation package and checks it
+npm run test:firefox -- --shots=screens    # also saves screenshots
+```
+
+Installs the finished package in a headless Firefox and drives it with real key presses: quick capture, Markdown typing, tables, Polish characters, the password notice, reminders and the network block. Run it before every release.
 
 ### Previewing the sidebar outside Firefox
 
@@ -158,9 +189,11 @@ scripts/
   storage.js     ← the only module that touches browser.storage.local
   sanitize.js    ← the only definition of the tag/attribute whitelist
   notes.js       ← note model, list rendering, selection
-  editor*.js     ← editor core, toolbar, slash menu, markdown, paste
+  editor*.js     ← editor core, toolbar, slash menu, markdown, paste, tables
   app.js         ← sidebar bootstrap and shared state
   panel.js       ← settings, tags, trash, import/export
+  policy.js      ← rules enforced by an IT department (read-only)
+  secret-*.js    ← password and token detection, the notice bar
   parser.js      ← quick-capture natural-language parser (shared)
   quick-capture-*.js ← capture item factory, typing preview, syntax help (shared)
 background.js    ← event page: alarms, notifications, commands
@@ -176,13 +209,13 @@ Notes carry a `schemaVersion` (currently **3**). `loadNotes()` migrates older da
 
 ## Security model
 
-> Evaluating AsideNotes for company use? See **[docs/SECURITY.md](docs/SECURITY.md)** (Polish) — permissions, network isolation, residual risk and enterprise deployment, each claim with a way to verify it and guarded by `tests/security-surface.test.mjs`.
+> Evaluating AsideNotes for company use? See **[docs/SECURITY.md](docs/SECURITY.md)** and **[docs/THREAT-MODEL.md](docs/THREAT-MODEL.md)** (Polish) — permissions, network isolation, residual risk and enterprise deployment, each claim with a way to verify it and guarded by `tests/security-surface.test.mjs`.
 
 Content is sanitised **on write**, not only on import — so whatever reaches storage is already clean. `selectNote()` re-sanitises on read anyway, as defence in depth against storage tampering via devtools.
 
-`sanitizeHTML()` parses into a detached `DOMParser` document (an `<img onerror=…>` never fires), then reduces anything outside the whitelist to its text content:
+`sanitizeHTML()` parses into a detached `DOMParser` document (an `<img onerror=…>` never fires), then unwraps every tag outside the whitelist, keeping its cleaned content. Scripts, styles, frames and form controls are dropped together with what is inside them. The whitelist:
 
-`P DIV BR SPAN H1 H2 H3 STRONG B EM I U S STRIKE UL OL LI BLOCKQUOTE CODE PRE A HR DETAILS SUMMARY`
+`P DIV BR SPAN H1 H2 H3 STRONG B EM I U S STRIKE UL OL LI BLOCKQUOTE CODE PRE A HR DETAILS SUMMARY TABLE THEAD TBODY TR TH TD`
 
 Attributes are whitelisted per tag, so no `on*` handler can survive. `<a href>` is validated and forced to `rel`/`target`. Recursion depth is capped at 60 levels to keep hostile markup from overflowing the stack.
 
@@ -190,7 +223,7 @@ Hard limits (all in `sanitize.js`):
 
 | Limit | Value |
 |---|---|
-| Note content | 50 KB |
+| Note content | 50 KB (the panel warns from 90%) |
 | Note title | 200 chars |
 | Tag name | 50 chars |
 | Paste (raw HTML, pre-sanitise) | 200 KB |
@@ -203,7 +236,7 @@ These exist for memory-safety and DoS reasons. Treat them as load-bearing.
 
 ## Contributing
 
-Keep the three gates green. `editor.js`, `notes.js`, `panel.js` and `app.js` have **no runtime tests** — they are UI modules driven by the DOM, and a green suite does not cover them. Changes there need manual verification in `about:debugging → Inspect sidebar`.
+Keep the three gates green. `npm test` does not cover the UI modules (`editor.js`, `notes.js`, `panel.js`, `app.js`): run `npm run test:fuzz` after editor changes and `npm run test:firefox` after any of them. Settings, drag and drop and the look itself still need a manual check. Visual rules: [docs/SIGNAL-NOISE.md](docs/SIGNAL-NOISE.md).
 
 ---
 
@@ -230,7 +263,11 @@ Co się zmieniło w kolejnych wersjach, zwykłymi słowami: [CHANGELOG.md](CHANG
 
 **Notatki i zadania na jednej liście.** Zadanie to notatka z terminem, opcjonalną godziną, przypomnieniem i regułą powtarzania. Notatkę można w każdej chwili zamienić w zadanie i z powrotem.
 
-**Edytor rich-text** z menu ukośnika (`/`), skrótami markdown w locie i 16 komendami blokowymi: nagłówki, listy punktowane/numerowane/checklisty, listy zwijane, bloki kodu, cytaty, linki i pięć rodzajów callout (Notatka, Wskazówka, Ważne, Ostrzeżenie, Uwaga).
+**Edytor rich-text** z menu ukośnika (`/`), skrótami markdown w locie i 17 komendami blokowymi: nagłówki, listy punktowane/numerowane/checklisty, listy zwijane, bloki kodu, cytaty, linki, tabele i pięć rodzajów callout (Notatka, Wskazówka, Ważne, Ostrzeżenie, Uwaga).
+
+**Tabele.** Wpisz `| Pole | Typ |` i Enter albo wybierz „Tabela” z menu `/`. Tab przechodzi do następnej komórki, Enter schodzi niżej i dokłada wiersz, a w pustym wierszu wychodzi pod tabelę. Wkleisz też tabelę z Markdown, z innego programu i wynik SQL z tabulatorami. Pierwszy wiersz jest zawsze nagłówkiem.
+
+**Wersja do firmy (WorkStation).** `npm run build:workstation` tworzy osobną paczkę z własnymi danymi, czytelnym kodem i ukrytymi tytułami w powiadomieniach. Szczegóły: [docs/SECURITY.md](docs/SECURITY.md), punkt 7.
 
 **Szybkie dodawanie** z popupu na pasku narzędzi albo z panelu bocznego — jedno pole, które rozumie język naturalny, z podglądem tego, co zaraz powstanie:
 
@@ -254,7 +291,9 @@ Ta sama składnia działa w **tytule otwartej notatki**: linia pod tytułem poka
 
 **Tagi** z kolorami, filtrowaniem i wyszukiwaniem po tytułach i treści.
 
-**Przypomnienia** przez `alarms` + powiadomienia systemowe, z powtarzaniem: codziennie, co tydzień, co miesiąc, co rok lub we własnym zestawie dni tygodnia.
+**Podpowiedź o haśle.** Tekst, który wygląda na hasło, token lub klucz, dostaje spokojny pasek pod notatką: „Ukryj” zamienia go na kropki, „Zostaw” chowa pasek. Rozpoznawanie działa lokalnie i niczego nie blokuje. Notatki nie są szyfrowane, więc ujawnione hasło trzeba zmienić, a nie tylko ukryć.
+
+**Przypomnienia** przez `alarms` + powiadomienia systemowe, z powtarzaniem: codziennie, co tydzień, co miesiąc, co rok lub we własnym zestawie dni tygodnia. Tytuły zadań można ukryć w powiadomieniach (Ustawienia → Ogólne → Przypomnienia).
 
 **Dwa ekrany** — lista wypełnia panel; otwarta notatka też dostaje cały panel, a `←` lub `Esc` wraca na listę. **Tryb zen** (tylko zadania), zwijane sekcje (Dziś, Do nadrobienia, Zrobione…) oraz wznawianie pozycji kursora — otwierasz notatkę i karetka stoi tam, gdzie ją zostawiłeś.
 
@@ -262,7 +301,7 @@ Ta sama składnia działa w **tytule otwartej notatki**: linia pod tytułem poka
 
 **Import / eksport** do JSON. Przed każdym importem automatycznie zapisywana jest migawka danych, więc operacja jest odwracalna.
 
-**Dwujęzyczny interfejs** — polski i angielski, po 515 przetłumaczonych ciągów.
+**Dwujęzyczny interfejs** — polski i angielski, po 658 przetłumaczonych ciągów. Język bierze się z przeglądarki, także słowa w szybkim dodawaniu: angielski Firefox zrozumie `tomorrow`, ale nie `jutro`.
 
 ## Instalacja ze źródeł
 
@@ -300,12 +339,19 @@ Wymaga **Firefoksa 120+**.
 |---|---|
 | `Alt+Shift+Q` | Pokaż/ukryj panel boczny |
 | `Alt+Shift+S` | Otwórz szybkie dodawanie |
+| `Alt+G` | Tagi notatki: szukaj, przypnij albo utwórz nowy |
+| `Ctrl+F` | Szukaj w otwartej notatce (`Enter` / `Shift+Enter` albo `F3` przeskakuje, `Esc` zamyka) |
 | `Ctrl+B` / `Ctrl+I` / `Ctrl+U` | Pogrubienie / kursywa / podkreślenie |
 | `Ctrl+Shift+X` | Przekreślenie |
 | ``Ctrl+` `` | Kod w linii |
 | `Ctrl+K` | Wstaw link |
 | `Ctrl+Z` / `Ctrl+Shift+Z` / `Ctrl+Y` | Cofnij / ponów / ponów |
+| `Ctrl+V` / `Ctrl+Shift+V` | Wklej (Markdown zamienia się w formatowanie) / wklej czysty tekst |
 | `Ctrl+S` | Zapisz teraz (autozapis i tak działa) |
+| `Alt+↑` / `Alt+↓` | Przenieś blok, punkt listy albo zaznaczenie |
+| `Tab` / `Shift+Tab` | Wcięcie punktu listy lub linii kodu; następna / poprzednia komórka tabeli |
+| `Enter` w pustej linii | Wyjście z listy, cytatu lub tabeli |
+| Zaznacz tekst, potem `` ` ``, `*` albo `~` | Kod, pochylenie (drugi raz: pogrubienie), przekreślenie |
 
 Dwa pierwsze działają w całej przeglądarce, więc mogą kolidować z inną aplikacją albo dodatkiem. Zmienisz je w panelu: **Skróty** → **Zmień** → naciśnij nową kombinację (**Domyślny** przywraca `Alt+Shift+Q`). W Chrome i Edge służy do tego `chrome://extensions/shortcuts`.
 
@@ -318,10 +364,12 @@ Czyste moduły ES, zero frameworków, bez bundlera. TypeScript służy jako *spr
 Trzy bramki muszą być zielone przed każdą zmianą:
 
 ```bash
-npm test           # 696 testów, czysty Node — bez frameworka testowego
+npm test           # testy w czystym Node — bez frameworka testowego
 npm run typecheck  # tsc --noEmit, strict, checkJs
 node build.mjs     # minifikacja + paczka
 ```
+
+Po zmianie w edytorze uruchom też test losowy: `npm run test:fuzz`. Przez około 40 sekund pisze, wkleja i cofa na chybił trafił w Firefoksie, Edge i Chrome (tych, które są zainstalowane), a po każdym kroku sprawdza, czy notatka jest cała. Znaleziony błąd podaje razem z poleceniem, które go powtarza.
 
 `tests/run.mjs` przy każdym uruchomieniu regeneruje mirrory `tests/*.mjs` z `scripts/*.js`, więc suite zawsze testuje aktualne źródła. Mirrory są w `.gitignore` — nigdy ich nie edytuj ręcznie.
 
@@ -329,17 +377,17 @@ node build.mjs     # minifikacja + paczka
 
 ## Model bezpieczeństwa
 
-> Ocena do użytku w firmie: **[docs/SECURITY.md](docs/SECURITY.md)** — uprawnienia, izolacja od sieci, ryzyko rezydualne i wdrożenie przez polityki Firefoksa; każde twierdzenie ze sposobem weryfikacji.
+> Ocena do użytku w firmie: **[docs/SECURITY.md](docs/SECURITY.md)** i **[model zagrożeń](docs/THREAT-MODEL.md)** — uprawnienia, izolacja od sieci, ryzyko rezydualne i wdrożenie przez polityki Firefoksa; każde twierdzenie ze sposobem weryfikacji.
 
 Treść jest sanityzowana **przy zapisie**, nie tylko przy imporcie — dane w storage są zawsze czyste. `selectNote()` sanityzuje ponownie przy odczycie, jako defense-in-depth na wypadek manipulacji storage przez devtools.
 
-`sanitizeHTML()` parsuje w odłączonym dokumencie `DOMParser` (`<img onerror=…>` nigdy nie wystrzeli), a wszystko spoza whitelisty redukuje do `textContent`. Atrybuty są na białej liście per tag, więc żaden handler `on*` nie przejdzie. Głębokość rekurencji ograniczona do 60 poziomów.
+`sanitizeHTML()` parsuje w odłączonym dokumencie `DOMParser` (`<img onerror=…>` nigdy nie wystrzeli), a znaczniki spoza białej listy rozpakowuje, zostawiając ich oczyszczoną treść. Skrypty, style, ramki i pola formularzy znikają razem z zawartością. Atrybuty są na białej liście per tag, więc żaden handler `on*` nie przejdzie. Głębokość rekurencji ograniczona do 60 poziomów.
 
-Twarde limity (`sanitize.js`): treść 50 KB, tytuł 200 znaków, nazwa tagu 50 znaków, wklejanie 200 KB, import 2 000 notatek / 500 tagów. Istnieją z powodów pamięciowych i anty-DoS. Traktuj je jako nośne.
+Twarde limity (`sanitize.js`): treść 50 KB, tytuł 200 znaków, nazwa tagu 50 znaków, wklejanie 200 KB, import 2 000 notatek / 500 tagów. Istnieją z powodów pamięciowych i anty-DoS, więc nie podnoś ich bez powodu. O zbliżaniu się do limitu treści panel uprzedza od 90%.
 
 ## Współtworzenie
 
-Trzymaj trzy bramki zielone. `editor.js`, `notes.js`, `panel.js` i `app.js` **nie mają testów runtime** — zielony suite ich nie pokrywa. Zmiany tam wymagają ręcznego sprawdzenia w `about:debugging → Inspect sidebar`.
+Trzymaj trzy bramki zielone. `npm test` nie obejmuje modułów interfejsu (`editor.js`, `notes.js`, `panel.js`, `app.js`): po zmianach w edytorze uruchom `npm run test:fuzz`, a po zmianie któregokolwiek z nich `npm run test:firefox`, który instaluje gotową paczkę w Firefoksie i obsługuje ją klawiszami. Ustawienia, przeciąganie i sam wygląd trzeba nadal obejrzeć ręcznie. Zasady wyglądu: [docs/SIGNAL-NOISE.md](docs/SIGNAL-NOISE.md).
 
 ## Licencja
 

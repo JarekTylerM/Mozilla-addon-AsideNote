@@ -1,79 +1,61 @@
-# Decyzje przed wydaniem na AMO
+# Decyzje przed wydaniem
 
-Otwarte pozycje wymagające decyzji użytkownika. Nie są to bugi ani braki w kodzie —
-to decyzje produktowe/publikacyjne. Do rozstrzygnięcia w czasie wyznaczonym przez autora.
+Rzeczy, których nie rozstrzygnie kod. Po decyzji wpisz ją w wierszu
+„Decyzja” razem z datą.
 
-Stan repo w chwili zapisu: 3 bramki zielone (`npm test` 696/696, `npm run typecheck` 0,
-`node build.mjs` OK). Kod uznany za gotowy przez przegląd RELEASE-REVIEW; blokery wydania
-są wyłącznie na tej liście.
+## 1. ID wersji WorkStation — nieodwracalne
 
----
+**Teraz:** `asidenotes-tyler-workstation@addons.mozilla.org`
+(`WORKSTATION_ADDON_ID` w `build-dev-manifest.mjs`).
 
-## 1. Status wydania: Preview/beta czy wpis stabilny? — NIEODWRACALNE
-
-**Stan obecny:**
-- `manifest.json` → `version_name: "1.0.8 Preview"`
-- `manifest.json` → gecko `id: "asidenotes-tyler-preview@addons.mozilla.org"`
-
-**Opcje:**
-- **A. Zostaw jako Preview/beta.** Jawny wpis wczesnej wersji. Zero zmian w manifeście.
-- **B. Wydaj jako stabilny.** Usuń „Preview" z `version_name`, zmień gecko `id` na stabilne
-  (np. `asidenotes@addons.mozilla.org`).
-
-**Konsekwencja krytyczna opcji B:** zmiana gecko `id` tworzy **nowy wpis na AMO**.
-Brak migracji istniejących instalacji, brak przeniesienia ocen/recenzji z wpisu preview.
-Po wydaniu `id` **nie da się zmienić** bez kolejnego nowego wpisu.
-
-**Rekomendacja:** świadomy wybór PRZED pierwszą publikacją. Jeśli preview był już gdziekolwiek
-dystrybuowany i zebrał instalacje/oceny — opcja B je porzuca.
+Firefox wiąże notatki z ID. Po podpisaniu i zainstalowaniu zmiana ID oznacza
+osobny dodatek z pustymi notatkami; dane trzeba by przenieść eksportem.
 
 **Decyzja:** _(do uzupełnienia)_
 
----
+## 2. Podpis i dostarczanie WorkStation
 
-## 2. Polityka prywatności — WYMAGANA przez AMO
+Zwykły Firefox instaluje na stałe tylko dodatki podpisane przez Mozillę.
+Wczytany przez `about:debugging` znika po zamknięciu przeglądarki.
 
-AMO wymaga polityki prywatności nawet przy zerowym zbieraniu danych
-(`data_collection_permissions: ["none"]` jest zadeklarowane w manifeście i zgodne z kodem —
-brak telemetrii, brak sieci, jedyna persystencja to lokalny `storage.local`).
+- **A. AMO, „Na własną rękę”** (zalecane): Mozilla podpisuje plik, nie ma go
+  w publicznym katalogu, a rozdaje go dział IT.
+- **B. Publiczny wpis w AMO:** każdy może zainstalować, aktualizuje Mozilla.
 
-**Proponowana treść (jedno zdanie, do wklejenia w listingu AMO):**
+**Decyzja:** _(do uzupełnienia)_
 
-> AsideNotes nie zbiera, nie przechowuje ani nie przesyła żadnych danych użytkownika.
-> Wszystkie notatki i ustawienia pozostają lokalnie w `storage.local` przeglądarki,
-> na urządzeniu użytkownika. Rozszerzenie nie komunikuje się z żadnym serwerem.
+## 3. Czas przechowywania notatek
 
-Wersja EN:
+Nic nie usuwa się samo i to świadoma decyzja (kosz bez cichego kasowania).
+Polityka firmy może jednak wymagać usuwania po określonym czasie. Pytanie do
+działu bezpieczeństwa, zanim powstanie kod.
 
-> AsideNotes does not collect, store, or transmit any user data. All notes and settings
-> remain locally in the browser's `storage.local`, on the user's device. The extension
-> does not communicate with any server.
+**Decyzja:** _(do uzupełnienia)_
 
-**Decyzja:** zaakceptować powyższą treść / dostarczyć własną. _(do uzupełnienia)_
+## 4. Numer wersji
 
----
+`manifest.json` ma `1.0.1`, a CHANGELOG opisuje `1.1` w przygotowaniu.
+AMO wymaga wyższego numeru przy każdym wysłaniu.
 
-## 3. Opis sklepowy + zrzuty ekranu — DO DOSTARCZENIA
+**Decyzja:** _(do uzupełnienia)_
 
-Nie ma w repozytorium. Nie generowano treści fikcyjnych.
+## 5. Polityka prywatności w AMO
 
-**Do przygotowania na listing AMO:**
-- **Opis sklepowy** (marketingowy, nie deweloperski — README jest techniczny).
-  Sugerowany kąt: notatnik/planer w panelu bocznym, offline, prywatny, zaprojektowany
-  pod umysły, które żyją w przeglądarce (ADHD/spektrum). Do napisania osobno.
-- **Zrzuty ekranu** (min. 1, zalecane 3–4): lista notatek, edytor + slash menu,
-  quick capture (popup), tryb zen. Do wykonania w działającym rozszerzeniu.
-- **Kategoria:** Productivity. **Ikona sklepowa:** są ikony 48/128 w manifeście.
+AMO prosi o nią także przy braku zbierania danych. Propozycja:
 
-**Decyzja/akcja:** _(do uzupełnienia)_
+> AsideNotes nie zbiera ani nie przesyła żadnych danych użytkownika. Notatki
+> i ustawienia pozostają w pamięci przeglądarki na urządzeniu użytkownika.
+> Dodatek nie łączy się z żadnym serwerem.
 
----
+> AsideNotes does not collect or transmit any user data. Notes and settings
+> remain in the browser's storage on the user's device. The add-on does not
+> connect to any server.
 
-## Zrobione w tej sesji (kontekst)
+**Decyzja:** _(do uzupełnienia)_
 
-- Poprawka `tooltip.js`: podgląd notatki z `" · "` w treści nie jest już rozbijany na
-  „etykietę · skrót" (split pomijany dla `variant=preview`). Wymaga ręcznej weryfikacji
-  w Firefoksie (plik UI bez testów runtime).
-- `clearLastBackupBeforeImport()` w `storage.js` — konsolidacja dostępu do `storage.local`
-  (panel.js nie woła już `browser.storage.local.remove` bezpośrednio).
-- `build.mjs` wyklucza `*.d.ts` z paczki (artefakt dev, nie należy do rozszerzenia).
+## 6. Opis i zrzuty ekranu do AMO
+
+Potrzebne tylko przy publicznym wpisie. Zrzuty z prawdziwego Firefoksa zrobi
+`npm run test:firefox -- --shots=zrzuty`. Dane na nich są zmyślone.
+
+**Decyzja:** _(do uzupełnienia)_

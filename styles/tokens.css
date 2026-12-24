@@ -52,6 +52,11 @@
   --surface: light-dark(#f3f3f0, #252729);
   --surface-hover: light-dark(rgb(0 0 0 / 0.06), rgb(255 255 255 / 0.07));
 
+  /* Dwie warstwy: --canvas to tło panelu, --field to pola i karty na nim.
+     Jednolite tło zamiast gradientu, który dawał smugi, a pola ginęły w tle. */
+  --canvas: var(--surface);
+  --field: var(--bg);
+
   /* Borders */
   --border: light-dark(rgb(0 0 0 / 0.08), rgb(255 255 255 / 0.12));
   --border-strong: light-dark(rgb(0 0 0 / 0.2), rgb(255 255 255 / 0.28));
@@ -101,6 +106,10 @@
   --code-bg:     #211e2d;
   --code-border: #6c7086;  /* krawędź i label code blocka */
   --code-text: #cdd6f4;
+  /* Kod w zdaniu: jasny w jasnym motywie. Ciemna plamka w środku tekstu
+     krzyczała głośniej niż pogrubienie. Blok kodu zostaje ciemny. */
+  --code-inline-bg: light-dark(#e9e8ee, #2c2939);
+  --code-inline-text: light-dark(#3c3560, #cdd6f4);
   --quote-bar: light-dark(#d0cfc8, #404040);
   --quote-text: light-dark(#6d6d76, #909090);
 
@@ -180,14 +189,13 @@
      jasny na ciemnym). */
   --flash-bg: light-dark(rgb(39 39 42 / 0.1), rgb(255 255 255 / 0.1));
 
-  /* Gold accent — semantyka: "wymaga uwagi TERAZ" (ważne ★, w trakcie).
-     Nie używać do oznaczania typu elementu ani dekoracji — złoto kieruje
-     uwagą tylko dopóki jest rzadkie. */
+  /* Poziom TERAZ (docs/SIGNAL-NOISE.md) — jeden kolor, jedno znaczenie:
+       --gold  „ważne”, oznaczone przez użytkownika: gwiazdka i nic więcej
+       --now   „nad tym pracuję”; ta sama barwa co zen, bo to też skupienie
+     Pilnuje tego tests/signal-noise.test.mjs. */
   --gold: light-dark(#a8882e, #d4ae63);
-  --gold-border: light-dark(#e4c98d, rgb(212 174 99 / 0.35));
-  --gold-bg: light-dark(rgb(194 154 69 / 0.08), rgb(212 174 99 / 0.08));
-  --gold-bg-strong: light-dark(rgb(194 154 69 / 0.14), rgb(212 174 99 / 0.15));
-  --gold-text: light-dark(#8a6822, #e7c98a);
+  --now: var(--zen-text);
+  --now-bg: color-mix(in srgb, var(--zen) 18%, transparent);
 
   /* Bottom bar glass */
   --bar-bg: light-dark(rgb(255 255 255 / 0.88), rgb(20 20 20 / 0.9));
@@ -201,11 +209,11 @@
   --tooltip-muted: #a1a1aa;
   --tooltip-btn-border: #52525b;
 
-  --toggle-active-bg: light-dark(var(--bg), #303030);
+  --toggle-active-bg: light-dark(var(--bg), #45484c);
 
   /* Typographic scale — rem-based, anchor: html { font-size: 81.25% } = 1rem ≈ 13px
      Skaluje się z preferencjami przeglądarki użytkownika (accessibility). */
-  --text-xs:   0.769rem;  /* ≈10px — meta, chevron, pill, badge */
+  --text-xs:   0.808rem;  /* ≈10,5px — meta, chevron, pill, badge */
   --text-sm:   0.846rem;  /* ≈11px — hint, label, ago, note-status */
   --text-md:   0.923rem;  /* ≈12px — btn, toolbar, filter, item meta */
   --text-base: 1rem;      /* ≈13px — body, input, treść notatki */

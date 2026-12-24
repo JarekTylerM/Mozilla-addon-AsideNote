@@ -284,7 +284,7 @@ body {
   color: var(--text-2);
 }
 .popup-feedback--task {
-  color: var(--gold-text);
+  color: var(--text-2);
 }
 .popup-feedback--error {
   color: var(--danger);
@@ -293,7 +293,6 @@ body {
   margin-top: 6px;
   font-size: var(--text-sm);
   color: var(--text-3);
-  font-style: italic;
   min-height: 16px;
   padding: 0 2px;
   transition: opacity var(--transition);

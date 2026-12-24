@@ -15,6 +15,7 @@ import * as undo from "./undo.js";
 import { _getCurrentBlock } from "./editor-selection.js";
 import { debouncedSave } from "./notes.js";
 import { openLinkModal } from "./editor-link-modal.js";
+import { buildTable, cellAt } from "./editor-table.js";
 
 /* ── Definicje komend ────────────────────────── */
 
@@ -79,6 +80,12 @@ const COMMANDS = [
     group: "blocks",
     icon: "icon--hr",
     labelKey: "slash_cmd_hr",
+  },
+  {
+    id: "table",
+    group: "blocks",
+    icon: "icon--table",
+    labelKey: "slash_cmd_table",
   },
   {
     id: "callout-note",
@@ -472,6 +479,24 @@ function _execute(id) {
       document.execCommand("formatBlock", false, "blockquote");
       break;
 
+    // Nagłówek i jeden wiersz, dwie kolumny: tyle mieści wąski panel, a Tab
+    // i Enter dokładają wiersze w trakcie pisania
+    case "table": {
+      const table = buildTable(document, [["", ""], ["", ""]]);
+      if (block && block !== editor) block.replaceWith(table);
+      else editor?.append(table);
+      if (!table.nextElementSibling) {
+        const p = document.createElement("p");
+        p.innerHTML = "<br>";
+        table.after(p);
+      }
+      const r = document.createRange();
+      r.setStart(/** @type {Node} */ (cellAt(table, 0, 0)), 0);
+      r.collapse(true);
+      _selectRange(r);
+      break;
+    }
+
     // Separator + pusty akapit pod nim, kursor w akapicie — pisanie
     // toczy się dalej bez dodatkowego Entera
     case "hr": {
@@ -534,7 +559,7 @@ export function initSlashMenu() {
         : /** @type {HTMLElement} */ (node);
 
     // Nie otwieraj gdy kursor jest w li, summary ani ich dzieciach
-    if (el?.closest("li, summary")) return;
+    if (el?.closest("li, summary, td, th")) return;
 
     // Znajdź direct child editora
     /** @type {HTMLElement | null} */

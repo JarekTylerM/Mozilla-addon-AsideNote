@@ -37,6 +37,10 @@ const INLINE_STYLES = {
   H1: 'font-size:2em;font-weight:bold',
   H2: 'font-size:1.5em;font-weight:bold',
   H3: 'font-size:1.17em;font-weight:bold',
+  // Bez ramek w stylu inline Outlook i Word pokazują tabelę jako luźny tekst
+  TABLE: 'border-collapse:collapse',
+  TH: 'border:1px solid #999;padding:4px 8px;text-align:left',
+  TD: 'border:1px solid #999;padding:4px 8px',
 };
 
 const CHECKED = '☑';

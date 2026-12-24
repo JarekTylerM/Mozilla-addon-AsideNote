@@ -50,7 +50,28 @@ import {
   normalizePastedHTML,
   restoreCopiedListContext,
 } from './editor-paste-normalize.js';
-import { insertPastedHTML, blocksToQuoteLines } from './editor-paste-insert.js';
+import { insertPastedHTML, blocksToQuoteLines, clearCells } from './editor-paste-insert.js';
+import {
+  addRowAfter,
+  buildTable,
+  cellAt,
+  cellOf,
+  cellPos,
+  cellsOf,
+  fixCell,
+  isCellEmpty,
+  isTableDelimiter,
+  parseTsv,
+  removeRow,
+  repairTable,
+  restoreCopiedTableContext,
+  rowsOf,
+  selectedCells,
+  siblingCell,
+  tableOf,
+  typedTableRow,
+} from './editor-table.js';
+import { initTableBar } from './editor-table-bar.js';
 import { initSlashMenu } from './editor-slash-menu.js';
 import {
   initDragHandle,
@@ -297,7 +318,17 @@ export function initEditor() {
   initLinkButton();
   initLinkModal();
   initSlashMenu();
+  initTableBar(editor, () => {
+    undo.checkpoint();
+    editor.dispatchEvent(new Event('input', { bubbles: true }));
+  });
   _initDragHandle();
+  editor.addEventListener('input', (e) => {
+    // W trakcie składania znaku (ą, é) nie wolno przestawiać węzłów
+    if (/** @type {InputEvent} */ (e).isComposing) return;
+    _wrapLooseLine();
+    _repairTables();
+  });
   editor.addEventListener('input', debouncedSave);
 
   // Wyłącz spellcheck w istniejących blokach kodu, i linkach
@@ -450,12 +481,6 @@ let _updateUndoRedoStateGlobal = () => {};
 /* ── Callout blocks ───────────────────────────── */
 
 /**
- * Typy calloutów — muszą być spójne z CSS (.callout--note itp.),
- * markdown parserem i sanitize.js (ALLOWED_ATTRS BLOCKQUOTE).
- */
-const CALLOUT_TYPES = ['note', 'tip', 'important', 'warning', 'caution'];
-
-/**
  * Inicjalizuje split button blockquote/callout.
  *
  * Lewy przycisk (#blockquote-btn):
@@ -540,7 +565,7 @@ function _tryInlineMarkdown(e) {
   const pattern = findInlinePattern(textBefore, e.key);
   if (!pattern) return false;
 
-  const { content, openIdx, markerLen, tag } = pattern;
+  const { content, openIdx, tag } = pattern;
 
   e.preventDefault();
   undo.checkpoint();
@@ -625,6 +650,8 @@ function _initInlineExit() {
       return;
     }
     _pendingInlineExit = null;
+    // Kombinacja klawisza martwego (ą, é) sama wybiera miejsce — nie ruszamy
+    if (e.isComposing) return;
 
     if (e.inputType !== 'insertText' || typeof e.data !== 'string') return;
     const sel = window.getSelection();
@@ -646,9 +673,19 @@ function _initInlineExit() {
     e.preventDefault();
     const text = pending.afterNode.textContent ?? '';
     const at = Math.min(pending.offset, text.length);
-    pending.afterNode.textContent = text.slice(0, at) + e.data + text.slice(at);
+    // Twarda spacja z poprzedniego kroku wraca do zwykłej, gdy coś za nią stoi
+    const head = text.slice(0, at).replace(/\u00a0$/, ' ');
+    const tail = text.slice(at);
+    // Zwykła spacja na końcu linii jest „nieznacząca”: przeglądarka cofa
+    // kursor do formatowania i "**NIP** trafia" wychodziło całe pogrubione
+    const atEnd = e.data === ' ' && !tail;
+    pending.afterNode.textContent = head + (atEnd ? '\u00a0' : e.data) + tail;
+    const caret = at + e.data.length;
+    if (atEnd) {
+      _pendingInlineExit = { el: pending.el, afterNode: pending.afterNode, offset: caret };
+    }
     const r = document.createRange();
-    r.setStart(pending.afterNode, at + e.data.length);
+    r.setStart(pending.afterNode, caret);
     r.collapse(true);
     sel.removeAllRanges();
     sel.addRange(r);
@@ -727,6 +764,8 @@ function _initKeydown() {
       return;
     }
 
+    if (_handleTableKeys(e)) return;
+
     // Alt+↑/↓ — przesuń blok / element listy w górę lub w dół
     if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
       _handleAltArrow(e);
@@ -758,13 +797,16 @@ function _initKeydown() {
     if (e.key === ' ') _handleSpace(e);
     if (e.key === 'Tab') _handleTab(e);
     if (e.key === 'Backspace') _handleBackspace(e);
+    if (e.key === 'ArrowDown') _leaveLastBlock(e);
     if (e.ctrlKey || e.metaKey) _handleCtrl(e);
 
     // Inline markdown — trigger na zamykającym markerze (* ~ `)
     // Po innych handlerach: Enter/Space/Backspace/Ctrl mają priorytet.
     // Jeśli żaden z nich nie zareagował, próbujemy inline konwersję.
     if (!e.defaultPrevented && !e.ctrlKey && !e.metaKey) {
-      if (['*', '_', '~', '`'].includes(e.key)) _tryInlineMarkdown(e);
+      if (['*', '_', '~', '`'].includes(e.key)) {
+        if (!_wrapSelection(e)) _tryInlineMarkdown(e);
+      }
     }
   });
 
@@ -879,10 +921,13 @@ function _handleEnter(e) {
     }
   }
 
+  _wrapLooseLine();
+  _caretIntoQuoteLine();
   const range = sel.getRangeAt(0);
   const node = range.startContainer;
   const element = _elOf(node);
   if (!element) return;
+  if (_enterMarkdownBlock(e)) return;
 
   // ── Zbierz kontekst (DOM queries) ────────────────────────────
   const pre = element.closest('pre');
@@ -901,7 +946,12 @@ function _handleEnter(e) {
 
   const block = _getCurrentBlock();
   const isHrTrigger =
-    !li && !blockquote && block && /^---$/.test(block.textContent.trim());
+    !li &&
+    !blockquote &&
+    block &&
+    block !== editor &&
+    !block.closest('td, th') &&
+    /^(-{3,}|\*{3,}|_{3,})$/.test(block.textContent.trim());
 
   // Hard line break: dwie spacje na końcu tekstu przed kursorem
   const textBeforeCursor =
@@ -965,7 +1015,6 @@ function _handleEnter(e) {
   // Blockquote context
   let bqLineEmpty = false,
     bqIsLastBlock = false,
-    bqPrevEmpty = false,
     bqHasTextAfter = false;
   if (blockquote) {
     const curBlock =
@@ -974,9 +1023,6 @@ function _handleEnter(e) {
       ? curBlock.textContent.trim() === ''
       : blockquote.textContent.trim() === '';
     bqIsLastBlock = !curBlock || curBlock === blockquote.lastElementChild;
-    bqPrevEmpty = curBlock?.previousElementSibling
-      ? curBlock.previousElementSibling.textContent.trim() === ''
-      : false;
     // Sonda po bieżącej linii; gdy cytat nie ma jeszcze bloków, po całym
     // cytacie — handler owinie treść w <p> przed podziałem.
     const probe = document.createRange();
@@ -1007,7 +1053,6 @@ function _handleEnter(e) {
     bqLineEmpty,
     bqIsLastBlock,
     bqHasTextAfter,
-    bqPrevEmpty,
     isHrTrigger: !!isHrTrigger,
     hasTrailingSpaces,
   });
@@ -1221,12 +1266,10 @@ function _handleEnter(e) {
       undo.checkpoint();
       const curBlock2 =
         block !== editor && block?.parentNode === blockquote ? block : null;
-      const prevSib = curBlock2?.previousElementSibling ?? null;
       const p = document.createElement('p');
       p.innerHTML = '<br>';
       blockquote.after(p);
       if (curBlock2) curBlock2.remove();
-      if (prevSib) prevSib.remove();
       if (!blockquote.children.length || !blockquote.textContent.trim())
         blockquote.remove();
       const r = document.createRange();
@@ -1302,10 +1345,16 @@ function _handleEnter(e) {
     }
 
     case 'hr-insert': {
+      if (!block) break;
       e.preventDefault();
-      _clearBlock(block);
-      document.execCommand('insertHorizontalRule');
-      setTimeout(() => document.execCommand('insertParagraph'), 0);
+      undo.checkpoint();
+      // Ręcznie, nie przez execCommand: tamto wstawiało akapit z opóźnieniem
+      // i szybko wpisany tekst lądował luzem, poza akapitem
+      const hr = document.createElement('hr');
+      const p = _emptyParagraph();
+      block.replaceWith(hr, p);
+      _caretTo(p);
+      _contentChanged();
       return;
     }
 
@@ -1512,8 +1561,521 @@ function _fillFromBlock(block, li) {
   if (!li.firstChild) li.innerHTML = '<br>';
 }
 
+/* ── Bloki z Markdown — wspólne dla spacji i Entera ─────────────
+   Podmieniamy węzły sami. execCommand('formatBlock') na świeżo opróżnionym
+   akapicie łapał akapit WYŻEJ: "> cytat" pod zwykłym zdaniem wciągał to
+   zdanie do cytatu i sklejał oba teksty. */
+
+function _emptyParagraph() {
+  const p = document.createElement('p');
+  p.innerHTML = '<br>';
+  return p;
+}
+
+/** @param {Node} node */
+function _caretTo(node) {
+  const r = document.createRange();
+  r.setStart(node, 0);
+  r.collapse(true);
+  const s = window.getSelection();
+  s?.removeAllRanges();
+  s?.addRange(r);
+}
+
+/** Zmiana przez DOM nie wysyła input: bez tego nie zapisze się i nie cofnie. */
+function _contentChanged() {
+  // Najpierw naprawa: krok cofania z uszkodzoną tabelą wracał po Ctrl+Z
+  _repairTables();
+  undo.checkpoint();
+  editor.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
+/**
+ * Linia leżąca luzem w #editor (pierwsza linia nowej notatki) albo w cytacie
+ * dostaje <p>.
+ * Bez tego bieżącym blokiem był cały edytor i "- " w takiej linii kasowało
+ * wszystko, co było w notatce.
+ */
+function _wrapLooseLine() {
+  const sel = window.getSelection();
+  if (!sel?.rangeCount) return;
+  const { startContainer, startOffset, endContainer, endOffset } = sel.getRangeAt(0);
+  /** @type {Node|null} */
+  let top = startContainer;
+  const host = _elOf(startContainer)?.closest('blockquote') ?? editor;
+  if (top === host) {
+    // Firefox po skasowaniu granicy bloku zostawia kursor MIĘDZY węzłami
+    top = host.childNodes[startOffset] ?? host.childNodes[startOffset - 1] ?? null;
+  } else {
+    while (top && top.parentNode !== host) top = top.parentNode;
+  }
+  /** @param {Node|null} n */
+  const inline = (n) =>
+    !!n &&
+    (n.nodeType === Node.TEXT_NODE ||
+      /^(STRONG|B|EM|I|U|S|STRIKE|CODE|A|SPAN|FONT)$/.test(n.nodeName));
+  if (!top || !inline(top)) return;
+  let first = /** @type {ChildNode} */ (top);
+  while (inline(first.previousSibling)) first = /** @type {ChildNode} */ (first.previousSibling);
+  const p = document.createElement('p');
+  first.before(p);
+  while (inline(p.nextSibling)) p.appendChild(/** @type {Node} */ (p.nextSibling));
+  if (p.nextSibling?.nodeName === 'BR') p.nextSibling.remove();
+  if (startContainer === host) _caretTo(p);
+  else sel.setBaseAndExtent(startContainer, startOffset, endContainer, endOffset);
+}
+
+/**
+ * Kursor między liniami cytatu (nie w żadnej z nich) trafia do sąsiedniej.
+ * Inaczej Enter owijał cały cytat w jeszcze jeden akapit.
+ */
+function _caretIntoQuoteLine() {
+  const sel = window.getSelection();
+  if (!sel?.rangeCount || !sel.isCollapsed) return;
+  const { startContainer: quote, startOffset } = sel.getRangeAt(0);
+  if (quote.nodeName !== 'BLOCKQUOTE') return;
+  const before = quote.childNodes[startOffset - 1];
+  const after = quote.childNodes[startOffset];
+  // Firefox zostawia pustą linię cytatu jako sam <br>
+  const bare = [before, after].find((n) => n?.nodeName === 'BR');
+  if (bare && /** @type {Element} */ (quote).firstElementChild?.nodeName === 'P') {
+    const p = _emptyParagraph();
+    /** @type {ChildNode} */ (bare).replaceWith(p);
+    _caretTo(p);
+  } else if (before?.nodeName === 'P') _caretToEnd(before);
+  else if (after?.nodeName === 'P') _caretTo(after);
+}
+
+/**
+ * Zamienia blok na nagłówek albo cytat, zachowując treść.
+ * @param {Element} block @param {string} tag
+ * @returns {HTMLElement}
+ */
+function _swapBlock(block, tag) {
+  if (block === editor) return editor;
+  const el = document.createElement(tag);
+  const inner = tag === 'blockquote' ? document.createElement('p') : el;
+  if (inner !== el) el.appendChild(inner);
+  inner.append(...Array.from(block.childNodes));
+  if (!(inner.textContent ?? '').trim()) inner.innerHTML = '<br>';
+  block.replaceWith(el);
+  _caretTo(inner);
+  _contentChanged();
+  return el;
+}
+
+/**
+ * Które znaczniki działają w danym miejscu. W punkcie listy tylko pole do
+ * odhaczenia, w cytacie tylko rodzaj ramki, w komórce tabeli żaden.
+ * @param {Element|null} block
+ * @param {ReturnType<typeof detectSpaceTrigger>} trigger
+ */
+function _allowedTrigger(block, trigger) {
+  // Blok = cały edytor, gdy kursor stoi w kodzie albo poza akapitem. Znacznik
+  // zamieniał wtedy CAŁĄ notatkę: "# komentarz" w bloku kodu ją kasowało
+  if (!trigger || !block || block === editor) return null;
+  if (_caretInCodeBlock() || block.closest('td, th, summary')) return null;
+  if (block.closest('li')) {
+    return trigger.trigger === 'checklist' && block.parentElement?.tagName === 'UL' ? trigger : null;
+  }
+  const quote = block.closest('blockquote');
+  if (quote) {
+    const first = block === quote || block === quote.firstElementChild;
+    return trigger.trigger === 'callout' && first ? trigger : null;
+  }
+  // "[!TIP]" bez ">" ma sens tylko w cytacie
+  if (trigger.trigger === 'callout' && !block.textContent?.trim().startsWith('>')) return null;
+  return trigger;
+}
+
+/** @param {Element} block @param {string} type */
+function _makeCallout(block, type) {
+  undo.checkpoint();
+  _dropTriggerMarker(block);
+  // Podpis daje CSS w języku interfejsu — zapisany na stałe "Note" zostawał
+  // angielski także w polskim panelu
+  const quote = /** @type {HTMLElement|null} */ (block.closest('blockquote'));
+  if (!quote) {
+    _swapBlock(block, 'blockquote').dataset.callout = type;
+  } else {
+    quote.dataset.callout = type;
+    if (!(block.textContent ?? '').trim()) block.innerHTML = '<br>';
+    _caretTo(block);
+  }
+  _contentChanged();
+}
+
+/** @param {Element} block @param {string|null} language */
+function _makeCodeBlock(block, language) {
+  // W bloku kodu liczy się sam tekst — formatowanie i tak tam nie wchodzi
+  const rest = _dropTriggerMarker(block) ? (_takeBlockRest(block).textContent ?? '') : '';
+  const pre = document.createElement('pre');
+  pre.spellcheck = false;
+  const code = document.createElement('code');
+  code.spellcheck = false;
+  if (rest.trim()) code.textContent = rest;
+  else code.innerHTML = '<br>';
+  if (language) code.dataset.language = language;
+  pre.appendChild(code);
+  block.replaceWith(pre);
+  _caretTo(code);
+  _contentChanged();
+}
+
+/**
+ * "- [ ] " wpisane po kolei: punkt już powstał, więc zamieniamy go w pole do
+ * odhaczenia. Sąsiednie zwykłe punkty zostają zwykłe.
+ * @param {HTMLElement} li @param {boolean} checked
+ */
+function _itemToChecklist(li, checked) {
+  undo.checkpoint();
+  _dropTriggerMarker(li);
+  if (!(li.textContent ?? '').trim() && !li.querySelector('br')) {
+    li.prepend(document.createElement('br'));
+  }
+  const list = /** @type {HTMLElement} */ (li.parentElement);
+  if (list.dataset.list !== 'checklist') {
+    const prev = li.previousElementSibling;
+    const above = prev ? null : list.previousElementSibling;
+    const after = [];
+    for (let n = li.nextElementSibling; n; n = n.nextElementSibling) after.push(n);
+    li.setAttribute('data-checked', String(checked));
+    if (above?.tagName === 'UL' && above.getAttribute('data-list') === 'checklist') {
+      above.appendChild(li);
+    } else {
+      const ul = document.createElement('ul');
+      ul.setAttribute('data-list', 'checklist');
+      if (prev) list.after(ul);
+      else list.before(ul);
+      ul.appendChild(li);
+      if (prev && after.length) {
+        const rest = document.createElement('ul');
+        rest.append(...after);
+        ul.after(rest);
+      }
+    }
+    if (!list.children.length) list.remove();
+  }
+  _caretTo(li);
+  _contentChanged();
+}
+
+/**
+ * Bloki, które w Markdown kończy Enter, a nie spacja: ```js, "> [!TIP]"
+ * i wiersz tabeli "| a | b |".
+ * @param {KeyboardEvent} e
+ * @returns {boolean}
+ */
+function _enterMarkdownBlock(e) {
+  const block = _getCurrentBlock();
+  if (!block || block === editor || block.closest('li, pre, td, th, summary')) return false;
+  const text = (block.textContent ?? '').trim();
+
+  if (block.closest('blockquote') || text.startsWith('>[!')) {
+    const trigger = _allowedTrigger(block, detectSpaceTrigger(text, text));
+    if (trigger?.trigger !== 'callout') return false;
+    e.preventDefault();
+    _caretToEnd(block);
+    _makeCallout(block, /** @type {string} */ (trigger.type));
+    return true;
+  }
+  if (block.tagName !== 'P') return false;
+
+  const fence = text.match(/^```(\w*)$/);
+  if (fence) {
+    e.preventDefault();
+    undo.checkpoint();
+    _caretToEnd(block);
+    _makeCodeBlock(block, fence[1] || null);
+    return true;
+  }
+  const cells = block.parentElement === editor ? typedTableRow(text) : null;
+  if (cells) {
+    e.preventDefault();
+    undo.checkpoint();
+    insertTable(block, [cells, cells.map(() => '')], 1);
+    return true;
+  }
+  return false;
+}
+
+/** @param {Node} node */
+function _caretToEnd(node) {
+  const r = document.createRange();
+  r.selectNodeContents(node);
+  r.collapse(false);
+  const s = window.getSelection();
+  s?.removeAllRanges();
+  s?.addRange(r);
+}
+
+/**
+ * Zaznaczenie + marker = formatowanie. Wcześniej znak zastępował zaznaczony
+ * tekst. Drugie * na tym samym zaznaczeniu daje pogrubienie, jak w Markdown.
+ * @param {KeyboardEvent} e
+ * @returns {boolean}
+ */
+function _wrapSelection(e) {
+  const sel = window.getSelection();
+  if (!sel?.rangeCount || sel.isCollapsed) return false;
+  const range = sel.getRangeAt(0);
+  if (!editor.contains(range.commonAncestorContainer)) return false;
+  const start = _elOf(range.startContainer);
+  if (start?.closest('pre') || selectedCells(range)) return false;
+  if (!sel.toString().trim()) return false;
+  e.preventDefault();
+  undo.checkpoint();
+  if (e.key === '`') {
+    _byBtn('code-btn').click();
+  } else if (e.key === '~') {
+    document.execCommand('strikeThrough');
+  } else if (document.queryCommandState('italic') && !document.queryCommandState('bold')) {
+    document.execCommand('italic');
+    document.execCommand('bold');
+  } else {
+    document.execCommand('italic');
+  }
+  _contentChanged();
+  return true;
+}
+
+/**
+ * Przeglądarka po skasowaniu zaznaczenia przez kawałek tabeli zostawia ją bez
+ * nagłówka albo z nierównymi wierszami. Wracamy do kształtu, na który liczą
+ * klawisze i eksport. Kursor zostaje przy tym samym tekście.
+ */
+function _repairTables() {
+  const tables = editor.querySelectorAll('table');
+  if (!tables.length) return;
+  const sel = window.getSelection();
+  const node = sel?.anchorNode ?? null;
+  const offset = sel?.anchorOffset ?? 0;
+  const inCell = cellOf(node);
+  const pos = inCell ? cellPos(inCell) : null;
+  const table = inCell ? tableOf(inCell) : null;
+  let changed = false;
+  for (const t of tables) changed = repairTable(t) || changed;
+  if (!changed || !sel || !node) return;
+  if (pos && table?.isConnected && (node === inCell || !editor.contains(node))) {
+    const cell = cellAt(table, Math.max(0, pos.y), Math.max(0, pos.x)) ?? cellAt(table, 0, 0);
+    if (cell) _caretToEnd(cell);
+  } else if (editor.contains(node)) {
+    sel.collapse(node, Math.min(offset, node.nodeType === 3 ? (node.textContent ?? '').length : node.childNodes.length));
+  } else if (editor.lastElementChild) {
+    _caretToEnd(editor.lastElementChild);
+  }
+}
+
+/* ── Tabele: klawisze ───────────────────────────────────────────
+   Tab / Shift+Tab — następna i poprzednia komórka, na końcu nowy wiersz.
+   Enter — w dół, na końcu nowy wiersz, a w pustym wierszu wyjście pod
+   tabelę: ta sama zasada co w liście. Shift+Enter łamie linię w komórce. */
+
+/**
+ * Wstawia tabelę w miejsce bloku. Pod nią zawsze jest akapit, bo inaczej
+ * z tabeli na końcu notatki nie da się wyjść.
+ * @param {Element} block @param {string[][]} rows @param {number} caretRow
+ */
+export function insertTable(block, rows, caretRow) {
+  const table = buildTable(document, rows);
+  block.replaceWith(table);
+  if (!table.nextElementSibling) table.after(_emptyParagraph());
+  const cell = cellAt(table, caretRow, 0);
+  if (cell) _caretTo(cell);
+  _contentChanged();
+}
+
+/** Akapit pod tabelą (istniejący albo nowy). @param {Element} table */
+function _leaveTable(table) {
+  let next = table.nextElementSibling;
+  if (!next || !/^(P|H[1-3])$/.test(next.tagName)) {
+    next = _emptyParagraph();
+    table.after(next);
+  }
+  _caretTo(next);
+}
+
+/**
+ * @param {KeyboardEvent} e
+ * @returns {boolean} true, gdy klawisz jest obsłużony
+ */
+function _handleTableKeys(e) {
+  const sel = window.getSelection();
+  if (!sel?.rangeCount) return false;
+  _caretIntoCell();
+  const range = sel.getRangeAt(0);
+  const cell = cellOf(range.startContainer);
+  if (!cell || !editor.contains(cell)) return false;
+  const plain = !e.ctrlKey && !e.metaKey && !e.altKey;
+
+  // Zaznaczenie przez kilka komórek: czyścimy treść, nie strukturę
+  const picked = selectedCells(range);
+  if (picked) {
+    const erase = e.key === 'Backspace' || e.key === 'Delete';
+    if (!plain || (!erase && e.key.length !== 1)) return false;
+    undo.checkpoint();
+    clearCells(picked, range);
+    _caretTo(picked[0]);
+    if (!erase) return false; // znak wpisze przeglądarka, już w jednej komórce
+    e.preventDefault();
+    _contentChanged();
+    return true;
+  }
+
+  const table = tableOf(cell);
+  const row = /** @type {Element} */ (cell.parentElement);
+
+  if (e.key === 'Tab' && plain) {
+    e.preventDefault();
+    const next = siblingCell(cell, e.shiftKey ? -1 : 1);
+    if (next) {
+      _selectCell(next);
+    } else if (!e.shiftKey) {
+      undo.checkpoint();
+      _caretTo(cellsOf(addRowAfter(row))[0]);
+      _contentChanged();
+    }
+    return true;
+  }
+
+  if (e.key === 'Enter' && plain && !e.shiftKey) {
+    e.preventDefault();
+    undo.checkpoint();
+    const { x, y } = cellPos(cell);
+    // Nawyk z Markdown: w tabeli ktoś dalej pisze "|---|---|" albo "| 1 | 2 |"
+    const text = cell.textContent ?? '';
+    if (isTableDelimiter(text)) {
+      cell.replaceChildren();
+      fixCell(cell);
+      _caretTo(cell);
+      _contentChanged();
+      return true;
+    }
+    const typed = x === 0 ? typedTableRow(text) : null;
+    if (typed) {
+      cellsOf(row).forEach((c, i) => {
+        c.textContent = typed[i] ?? '';
+        fixCell(c);
+      });
+    }
+    const last = y === rowsOf(table).length - 1;
+    if (last && y > 0 && cellsOf(row).every(isCellEmpty)) {
+      // Sam nagłówek i pusty wiersz: wiersz zostaje, żeby tabela miała treść
+      if (y > 1) removeRow(row);
+      _leaveTable(table);
+    } else if (last) {
+      _caretTo(cellsOf(addRowAfter(row))[0]);
+    } else {
+      _selectCell(/** @type {Element} */ (cellAt(table, y + 1, x)));
+    }
+    _contentChanged();
+    return true;
+  }
+
+  if (e.key === 'Backspace' && range.collapsed && _atEdge(cell, range, 'start')) {
+    // Na początku komórki nie ma czego kasować; przeglądarka scaliłaby komórki
+    e.preventDefault();
+    if (cellPos(cell).x > 0) return true;
+    undo.checkpoint();
+    if (rowsOf(table).every((r) => cellsOf(r).every(isCellEmpty))) {
+      const p = _emptyParagraph();
+      table.replaceWith(p);
+      _caretTo(p);
+      _contentChanged();
+    } else if (cellsOf(row).every(isCellEmpty)) {
+      const prev = siblingCell(cell, -1);
+      const next = cellAt(table, cellPos(cell).y + 1, 0);
+      if (removeRow(row)) {
+        if (prev) _caretToEnd(prev);
+        else if (next) _caretTo(next.isConnected ? next : /** @type {Element} */ (cellAt(table, 0, 0)));
+        _contentChanged();
+      }
+    }
+    return true;
+  }
+  if (e.key === 'Delete' && range.collapsed && _atEdge(cell, range, 'end')) {
+    e.preventDefault();
+    return true;
+  }
+
+  // Tabela na samej górze: strzałka w górę robi miejsce nad nią
+  if (e.key === 'ArrowUp' && plain && !e.shiftKey && cellPos(cell).y === 0) {
+    if (table.previousElementSibling || !_atEdge(cell, range, 'start')) return false;
+    e.preventDefault();
+    const p = _emptyParagraph();
+    table.before(p);
+    _caretTo(p);
+    _contentChanged();
+    return true;
+  }
+  return false;
+}
+
+/** Kursor w tabeli, ale poza komórkami, trafia do najbliższej komórki. */
+function _caretIntoCell() {
+  const sel = window.getSelection();
+  if (!sel?.rangeCount || !sel.isCollapsed) return;
+  const { startContainer: node, startOffset } = sel.getRangeAt(0);
+  if (!/^(TABLE|TBODY|THEAD|TR)$/.test(node.nodeName)) return;
+  const near = /** @type {Element|undefined} */ (
+    node.childNodes[startOffset] ?? node.childNodes[startOffset - 1]
+  );
+  const cell = cellOf(near) ?? near?.querySelector?.('td, th') ?? null;
+  if (cell && editor.contains(cell)) _caretTo(cell);
+}
+
+/** Przejście do komórki zaznacza jej treść, jak w arkuszu. @param {Element} cell */
+function _selectCell(cell) {
+  if (isCellEmpty(cell)) {
+    _caretTo(cell);
+    return;
+  }
+  const r = document.createRange();
+  r.selectNodeContents(cell);
+  const s = window.getSelection();
+  s?.removeAllRanges();
+  s?.addRange(r);
+}
+
+/** @param {Element} el @param {Range} range @param {'start'|'end'} edge */
+function _atEdge(el, range, edge) {
+  const probe = document.createRange();
+  probe.selectNodeContents(el);
+  if (edge === 'start') probe.setEnd(range.startContainer, range.startOffset);
+  else probe.setStart(range.endContainer, range.endOffset);
+  return !probe.toString().trim() && !probe.cloneContents().querySelector('br:not(:last-child)');
+}
+
+/**
+ * Strzałka w dół na końcu ostatniego bloku, z którego nie ma wyjścia (kod,
+ * cytat, tabela, sekcja rozwijana), dokłada pod nim akapit.
+ * @param {KeyboardEvent} e
+ */
+function _leaveLastBlock(e) {
+  if (e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return;
+  const sel = window.getSelection();
+  if (!sel?.rangeCount || !sel.isCollapsed) return;
+  const range = sel.getRangeAt(0);
+  /** @type {Node|null} */
+  let top = range.startContainer;
+  while (top && top.parentNode !== editor) top = top.parentNode;
+  if (!top || top !== editor.lastElementChild) return;
+  if (!/^(PRE|BLOCKQUOTE|TABLE|DETAILS)$/.test(top.nodeName)) return;
+  const cell = cellOf(range.startContainer);
+  const atEnd = cell
+    ? cell.parentElement === rowsOf(tableOf(cell)).at(-1) && _atEdge(cell, range, 'end')
+    : _atEdge(/** @type {Element} */ (top), range, 'end');
+  if (!atEnd) return;
+  e.preventDefault();
+  const p = _emptyParagraph();
+  /** @type {Element} */ (top).after(p);
+  _caretTo(p);
+  _contentChanged();
+}
+
 /** @param {KeyboardEvent} e */
 function _handleSpace(e) {
+  _wrapLooseLine();
   const block = _getCurrentBlock();
   const blockText = block ? block.textContent : '';
 
@@ -1541,7 +2103,17 @@ function _handleSpace(e) {
   }
 
   // ── Markdown trigger detection (czysta funkcja) ───────────────
-  const trigger = detectSpaceTrigger(blockText, textBefore);
+  const trigger = _allowedTrigger(block, detectSpaceTrigger(blockText, textBefore));
+  if (trigger?.trigger === 'checklist' && block?.tagName === 'LI') {
+    e.preventDefault();
+    _itemToChecklist(/** @type {HTMLElement} */ (block), !!trigger.checked);
+    return;
+  }
+  if (trigger?.trigger === 'callout') {
+    e.preventDefault();
+    _makeCallout(/** @type {Element} */ (block), /** @type {string} */ (trigger.type));
+    return;
+  }
 
   /**
    * Wstawia gotowy <li>: dopisuje do listy nad blokiem, jeśli jest
@@ -1597,8 +2169,8 @@ function _handleSpace(e) {
         e.preventDefault();
         undo.checkpoint();
         // Znacznik znika, reszta wiersza zostaje i staje się treścią nagłówka
-        if (!_dropTriggerMarker(block)) _clearBlock(block);
-        document.execCommand('formatBlock', false, `h${trigger.level}`);
+        _dropTriggerMarker(block);
+        _swapBlock(/** @type {Element} */ (block), `h${trigger.level}`);
         return;
       }
 
@@ -1627,72 +2199,18 @@ function _handleSpace(e) {
         return;
       }
 
-      case 'callout': {
-        e.preventDefault();
-        undo.checkpoint();
-        if (!_dropTriggerMarker(block)) _clearBlock(block);
-        document.execCommand('formatBlock', false, 'blockquote');
-        requestAnimationFrame(() => {
-          const s = /** @type {Selection} */ (window.getSelection());
-          const n = s?.rangeCount ? s.getRangeAt(0).startContainer : null;
-          const bq = /** @type {HTMLElement|null} */ (
-            (n ? _elOf(n) : null)?.closest('blockquote') ?? null
-          );
-          if (bq) {
-            bq.dataset.callout = trigger.type;
-            /** @type {Record<string, string>} */
-            const _defaultLabels = {
-              note: 'Note',
-              tip: 'Tip',
-              important: 'Important',
-              warning: 'Warning',
-              caution: 'Caution',
-            };
-            bq.dataset.calloutLabel =
-              _defaultLabels[trigger.type ?? ''] ?? trigger.type;
-            undo.checkpoint();
-            document.dispatchEvent(new Event('forceSave'));
-          }
-        });
-        return;
-      }
-
       case 'code-block': {
         e.preventDefault();
         undo.checkpoint();
-        // W bloku kodu liczy się sam tekst — formatowanie i tak tam nie wchodzi
-        const restCode =
-          block && block !== editor && _dropTriggerMarker(block)
-            ? (_takeBlockRest(block).textContent ?? '')
-            : (_clearBlock(block), '');
-        const pre = document.createElement('pre');
-        pre.spellcheck = false;
-        const code = document.createElement('code');
-        code.spellcheck = false;
-        if (restCode.trim()) code.textContent = restCode;
-        else code.innerHTML = '<br>';
-        if (trigger.language) code.dataset.language = trigger.language;
-        pre.appendChild(code);
-        const cur = _getCurrentBlock();
-        if (cur && cur !== editor) {
-          cur.replaceWith(pre);
-        } else {
-          editor.appendChild(pre);
-        }
-        const r = document.createRange();
-        r.setStart(code, 0);
-        r.collapse(true);
-        const s = /** @type {Selection} */ (window.getSelection());
-        s.removeAllRanges();
-        s.addRange(r);
+        _makeCodeBlock(/** @type {Element} */ (block), trigger.language ?? null);
         return;
       }
 
       case 'blockquote': {
         e.preventDefault();
         undo.checkpoint();
-        if (!_dropTriggerMarker(block)) _clearBlock(block);
-        document.execCommand('formatBlock', false, 'blockquote');
+        _dropTriggerMarker(block);
+        _swapBlock(/** @type {Element} */ (block), 'blockquote');
         return;
       }
       case 'toggle-list': {
@@ -1815,8 +2333,71 @@ function _handleAltArrow(e) {
 
 // _restoreCursorTo → editor-selection.js
 
+/** Wcięcie w bloku kodu: spacje, bo tabulator w wąskim panelu zjada pół linii. */
+const CODE_INDENT = '  ';
+
+/**
+ * Tab w bloku kodu wcina linię (albo zaznaczone linie), Shift+Tab cofa.
+ * Wcześniej przenosił fokus na przyciski paska i dalsze pisanie je klikało.
+ * @param {KeyboardEvent} e
+ * @returns {boolean}
+ */
+function _indentCode(e) {
+  const sel = window.getSelection();
+  if (!sel?.rangeCount) return false;
+  const range = sel.getRangeAt(0);
+  const pre = _elOf(range.startContainer)?.closest('pre');
+  if (!pre || !pre.contains(range.endContainer)) return false;
+  e.preventDefault();
+  undo.checkpoint();
+
+  if (range.collapsed && !e.shiftKey) {
+    document.execCommand('insertText', false, CODE_INDENT);
+    undo.checkpoint();
+    return true;
+  }
+
+  // Początki linii: pierwszy węzeł tekstu i każdy za <br> albo po \n
+  const walker = document.createTreeWalker(pre, NodeFilter.SHOW_TEXT);
+  /** @type {{ node: Text, at: number }[]} */
+  const starts = [];
+  let fresh = true;
+  while (walker.nextNode()) {
+    const node = /** @type {Text} */ (walker.currentNode);
+    if (!node.data) continue;
+    if (fresh || node.previousSibling?.nodeName === 'BR') starts.push({ node, at: 0 });
+    fresh = false;
+    for (const m of node.data.matchAll(/\n(?=[^\n])/g)) starts.push({ node, at: m.index + 1 });
+  }
+  // Linia należy do zaznaczenia, gdy zaczyna się przed jego końcem i jest
+  // ostatnią przed jego początkiem albo późniejszą
+  const { startContainer, startOffset, endContainer, endOffset } = range;
+  const before = (/** @type {{ node: Text, at: number }} */ s) => range.comparePoint(s.node, s.at);
+  let firstIdx = 0;
+  starts.forEach((s, i) => {
+    if (before(s) < 0 || (s.node === startContainer && s.at === startOffset)) firstIdx = i;
+  });
+  const lines = starts.filter((s, i) => i >= firstIdx && before(s) <= 0 && !(i > firstIdx && s.node === endContainer && s.at === endOffset));
+
+  let so = startOffset;
+  let eo = endOffset;
+  for (const { node, at } of lines.reverse()) {
+    const cut = /^(?: {1,2}|\t)/.exec(node.data.slice(at))?.[0].length ?? 0;
+    if (e.shiftKey && !cut) continue;
+    if (e.shiftKey) node.deleteData(at, cut);
+    else node.insertData(at, CODE_INDENT);
+    const delta = e.shiftKey ? -cut : CODE_INDENT.length;
+    if (node === startContainer && at <= so) so = Math.max(at, so + delta);
+    if (node === endContainer && at <= eo) eo = Math.max(at, eo + delta);
+  }
+  sel.setBaseAndExtent(startContainer, so, endContainer, eo);
+  _contentChanged();
+  return true;
+}
+
 /** @param {KeyboardEvent} e */
 function _handleTab(e) {
+  if (_indentCode(e)) return;
   // ── Tab w details — nawigacja summary ↔ treść ─
   const sel = /** @type {Selection} */ (window.getSelection());
   if (sel?.rangeCount) {
@@ -1924,6 +2505,18 @@ function _linkToDeleteOnBackspace(range) {
   return prevEl && prevEl.tagName === 'A' ? prevEl : null;
 }
 
+/**
+ * Punkt zamieniony na akapit zostawia podlistę (i inne bloki) pod nim, nie
+ * w środku: lista w <p> to niepoprawny HTML i po ponownym otwarciu wyglądała inaczej.
+ * @param {HTMLElement} p
+ */
+function _hoistSublists(p) {
+  p.after(...Array.from(p.querySelectorAll(
+    ':scope > :is(ul, ol, p, h1, h2, h3, pre, blockquote, table, details)',
+  )));
+  if (!p.firstChild) p.innerHTML = '<br>';
+}
+
 /** @param {KeyboardEvent} e */
 function _handleBackspace(e) {
   const bkSel = /** @type {Selection} */ (window.getSelection());
@@ -1933,6 +2526,34 @@ function _handleBackspace(e) {
   const bkNode = bkRange.startContainer;
   const bkEl = _elOf(bkNode);
   if (!bkEl) return;
+
+  // ── Akapit tuż pod tabelą: kursor przechodzi do tabeli ────────
+  // Przeglądarka zdejmowała wtedy z akapitu <p> i tekst zostawał luzem
+  const below = bkEl.closest('p, h1, h2, h3');
+  const above = below?.previousElementSibling;
+  if (below && above?.tagName === 'TABLE' && bkRange.collapsed && _atEdge(below, bkRange, 'start')) {
+    e.preventDefault();
+    const last = cellsOf(/** @type {Element} */ (rowsOf(above).at(-1))).at(-1);
+    if (!(below.textContent ?? '').trim() && below.nextElementSibling) {
+      undo.checkpoint();
+      below.remove();
+      if (last) _caretToEnd(last);
+      _contentChanged();
+    } else if (last) {
+      _caretToEnd(last);
+    }
+    return;
+  }
+
+  // ── Akapit pod separatorem: Backspace kasuje sam separator ────
+  // Firefox zdejmował przy tym <p> z akapitu
+  if (below && above?.tagName === 'HR' && bkRange.collapsed && _atEdge(below, bkRange, 'start')) {
+    e.preventDefault();
+    undo.checkpoint();
+    above.remove();
+    _contentChanged();
+    return;
+  }
 
   // ── Link jako jednostka atomowa — usuń cały <a> ───────────────
   // Tylko przy zwiniętej selekcji; zaznaczenie kasuje się standardowo.
@@ -2031,6 +2652,7 @@ function _handleBackspace(e) {
         ul.before(p);
         checklistLi.remove();
       }
+      _hoistSublists(p);
       const r = document.createRange();
       r.setStart(p, 0);
       r.collapse(true);
@@ -2103,6 +2725,7 @@ function _handleBackspace(e) {
         list.before(p);
         li.remove();
       }
+      _hoistSublists(p);
       const r = document.createRange();
       r.setStart(p, 0);
       r.collapse(true);
@@ -2126,6 +2749,17 @@ function _handleBackspace(e) {
     }
   }
 }
+/**
+ * Formatowanie jako osobny krok cofania. Bez kroku przed zmianą Ctrl+Z
+ * zabierał razem z pogrubieniem tekst wpisany tuż przed nim.
+ * @param {string} command
+ */
+function _formatStep(command) {
+  undo.checkpoint();
+  document.execCommand(command);
+  undo.checkpoint();
+}
+
 /** @param {KeyboardEvent} e */
 function _handleCtrl(e) {
   // Normalizacja klawisza: Shift i CapsLock dają wielkie litery ('Z', 'B'),
@@ -2135,15 +2769,15 @@ function _handleCtrl(e) {
   switch (key) {
     case 'b':
       e.preventDefault();
-      document.execCommand('bold');
+      _formatStep('bold');
       break;
     case 'i':
       e.preventDefault();
-      document.execCommand('italic');
+      _formatStep('italic');
       break;
     case 'u':
       e.preventDefault();
-      document.execCommand('underline');
+      _formatStep('underline');
       break;
     case '`':
       e.preventDefault();
@@ -2152,7 +2786,7 @@ function _handleCtrl(e) {
     case 'x':
       if (e.shiftKey) {
         e.preventDefault();
-        document.execCommand('strikeThrough');
+        _formatStep('strikeThrough');
       }
       break;
     case 'z':
@@ -2453,6 +3087,30 @@ function _initPaste() {
     const plainOnly = _plainPasteArmed;
     _plainPasteArmed = false;
     clearTimeout(_plainPasteTimer);
+
+    // Komórka tabeli: insertText z nową linią rozrywał tabelę
+    const _sel = window.getSelection();
+    if (_sel?.rangeCount && cellOf(_sel.getRangeAt(0).startContainer) && (plainOnly || !html)) {
+      const clipped = plain.slice(0, MAX_PASTE).replace(/\r\n?/g, '\n').replace(/\n+$/, '');
+      const rows = plainOnly ? null : parseTsv(clipped);
+      const box = document.createElement('div');
+      if (rows) {
+        box.append(buildTable(document, rows));
+      } else {
+        for (const line of clipped.split('\n')) {
+          const p = document.createElement('p');
+          p.textContent = line;
+          box.append(p);
+        }
+      }
+      if (!_exceedsNodeBudget(box)) _insertRichContent(box);
+      return;
+    }
+    // Kod w zdaniu ma jedną linię: wklejka z nowymi liniami rozrywała akapit
+    if (_caretInInlineCode()) {
+      document.execCommand('insertText', false, plain.slice(0, MAX_PASTE).trim().replace(/\s*\n\s*/g, ' '));
+      return;
+    }
     if (plainOnly) {
       document.execCommand(
         'insertText',
@@ -2490,6 +3148,14 @@ function _initPaste() {
 
     // Fallback: plain text (np. z terminala, edytora kodu)
     const text = plain.length > MAX_PASTE ? plain.slice(0, MAX_PASTE) : plain;
+
+    // Wynik zapytania SQL albo komórki arkusza: same tabulatory, bez HTML
+    const tsv = _caretInCodeBlock() ? null : parseTsv(text);
+    if (tsv) {
+      const box = document.createElement('div');
+      box.append(buildTable(document, tsv));
+      if (!_exceedsNodeBudget(box) && _insertRichContent(box)) return;
+    }
 
     // Kod lub konfiguracja (CSP, .env, JSON) → blok kodu, zanim markdown
     // zrobi z "# komentarza" nagłówek. Bez tego linie szły jako akapity,
@@ -2539,6 +3205,14 @@ function _exceedsNodeBudget(root) {
   return root.querySelectorAll('*').length > MAX_PASTE_NODES;
 }
 
+/** Kursor w kodzie wewnątrz zdania (nie w bloku kodu). @returns {boolean} */
+function _caretInInlineCode() {
+  const sel = window.getSelection();
+  if (!sel?.rangeCount) return false;
+  const el = _elOf(sel.getRangeAt(0).startContainer);
+  return !!el?.closest('code') && !el.closest('pre');
+}
+
 /**
  * Czy kursor stoi w bloku kodu — tam markdown ma zostać dosłowny.
  * @returns {boolean}
@@ -2556,6 +3230,8 @@ function _caretInCodeBlock() {
  */
 function _insertRichContent(body) {
   if (!insertPastedHTML(editor, body)) return false;
+  _repairTables(); // wklejka mogła zastąpić zaznaczenie przez pół tabeli
+  if (editor.lastElementChild?.tagName === 'TABLE') editor.append(_emptyParagraph());
   editor.focus();
   undo.checkpoint(); // stan po wklejeniu — Ctrl+Z cofa całą wklejkę naraz
   debouncedSave();
@@ -2589,6 +3265,7 @@ function _handleCopy(e, isCut) {
       ? /** @type {Element} */ (range.startContainer)
       : range.startContainer.parentElement;
   restoreCopiedListContext(wrap, _startEl?.closest('li') ?? null);
+  restoreCopiedTableContext(wrap, range);
 
   const cd = e.clipboardData;
   if (!cd) return;
@@ -2604,7 +3281,9 @@ function _handleCopy(e, isCut) {
 
   if (isCut) {
     undo.checkpoint();
-    range.deleteContents();
+    const picked = selectedCells(range);
+    if (picked) clearCells(picked, range);
+    else range.deleteContents();
     if (!editor.firstChild) {
       const p = document.createElement('p');
       p.innerHTML = '<br>';

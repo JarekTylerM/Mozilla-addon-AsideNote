@@ -18,6 +18,7 @@ import {
 } from './storage.js';
 import { tagState, resolveTagNames } from './tags.js';
 import { applyBuildFlavor } from './build-flavor.js';
+import { hasSecret } from './secret-scan.js';
 
 applyBuildFlavor();
 
@@ -254,10 +255,11 @@ function _updatePreview() {
   preview.textContent = description.text;
   // Podpowiedź (np. "25:00 zostaje w tytule") w osobnej linii — textContent,
   // nie HTML: tekst pochodzi z wpisu użytkownika
-  if (description.hint) {
+  const hintText = hasSecret(input.value) ? t('secretBar_text') : description.hint;
+  if (hintText) {
     const hint = document.createElement('span');
     hint.className = 'capture-hint';
-    hint.textContent = description.hint;
+    hint.textContent = hintText;
     preview.append(hint);
   }
   preview.hidden = false;

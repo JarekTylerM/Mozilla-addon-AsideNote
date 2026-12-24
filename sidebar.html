@@ -599,7 +599,7 @@
                     class="callout-dropdown__icon callout-dropdown__icon--glyph icon--checklist"
                   ></span>
                   <span data-i18n="toolbar_checklistList">Lista zadań</span>
-                  <kbd class="callout-dropdown__kbd">-[ ] spacja</kbd>
+                  <kbd class="callout-dropdown__kbd">- [ ]</kbd>
                 </button>
                 <button
                   class="callout-dropdown__item"
@@ -678,7 +678,7 @@
                     class="callout-dropdown__icon callout-dropdown__icon--note"
                   ></span>
                   <span data-i18n="callout_note">Note</span>
-                  <kbd class="callout-dropdown__kbd">&gt;[!NOTE]</kbd>
+                  <kbd class="callout-dropdown__kbd">&gt; [!NOTE]</kbd>
                 </button>
                 <button
                   class="callout-dropdown__item"
@@ -690,7 +690,7 @@
                     class="callout-dropdown__icon callout-dropdown__icon--tip"
                   ></span>
                   <span data-i18n="callout_tip">Tip</span>
-                  <kbd class="callout-dropdown__kbd">&gt;[!TIP]</kbd>
+                  <kbd class="callout-dropdown__kbd">&gt; [!TIP]</kbd>
                 </button>
                 <button
                   class="callout-dropdown__item"
@@ -702,7 +702,7 @@
                     class="callout-dropdown__icon callout-dropdown__icon--important"
                   ></span>
                   <span data-i18n="callout_important">Important</span>
-                  <kbd class="callout-dropdown__kbd">&gt;[!IMPORTANT]</kbd>
+                  <kbd class="callout-dropdown__kbd">&gt; [!IMPORTANT]</kbd>
                 </button>
                 <button
                   class="callout-dropdown__item"
@@ -714,7 +714,7 @@
                     class="callout-dropdown__icon callout-dropdown__icon--warning"
                   ></span>
                   <span data-i18n="callout_warning">Warning</span>
-                  <kbd class="callout-dropdown__kbd">&gt;[!WARNING]</kbd>
+                  <kbd class="callout-dropdown__kbd">&gt; [!WARNING]</kbd>
                 </button>
                 <button
                   class="callout-dropdown__item"
@@ -726,7 +726,7 @@
                     class="callout-dropdown__icon callout-dropdown__icon--caution"
                   ></span>
                   <span data-i18n="callout_caution">Caution</span>
-                  <kbd class="callout-dropdown__kbd">&gt;[!CAUTION]</kbd>
+                  <kbd class="callout-dropdown__kbd">&gt; [!CAUTION]</kbd>
                 </button>
               </div>
             </div>
@@ -802,6 +802,45 @@
            sam co #title-error: twarde przycięcie robi saveActiveNote,
            tutaj user dowiaduje się, że to się stało. -->
       <div id="content-error" class="validation-error" role="alert" hidden></div>
+
+      <!-- Wiersze i kolumny tabeli z kursorem (editor-table-bar.js) -->
+      <div id="table-bar" class="table-bar" role="toolbar" data-i18n-attr="aria-label:slash_cmd_table" hidden>
+        <span class="table-bar__group">
+          <span class="table-bar__label" data-i18n="tableBar_row">Wiersz</span>
+          <button type="button" class="table-bar__btn" data-table-action="row-add" data-i18n-attr="aria-label:tableBar_rowAdd;title:tableBar_rowAdd">+</button>
+          <button type="button" class="table-bar__btn" data-table-action="row-remove" data-i18n-attr="aria-label:tableBar_rowRemove;title:tableBar_rowRemove">−</button>
+        </span>
+        <span class="table-bar__group">
+          <span class="table-bar__label" data-i18n="tableBar_col">Kolumna</span>
+          <button type="button" class="table-bar__btn" data-table-action="col-add" data-i18n-attr="aria-label:tableBar_colAdd;title:tableBar_colAdd">+</button>
+          <button type="button" class="table-bar__btn" data-table-action="col-remove" data-i18n-attr="aria-label:tableBar_colRemove;title:tableBar_colRemove">−</button>
+        </span>
+        <button type="button" class="table-bar__btn table-bar__btn--remove icon--bin" data-table-action="remove" data-i18n-attr="aria-label:tableBar_remove;title:tableBar_remove"></button>
+      </div>
+
+      <!-- Wykryte hasło lub klucz (secret-bar.js). role="status", nie alert:
+           informuje, nie przerywa pisania. -->
+      <div id="secret-bar" class="secret-bar" role="status" hidden>
+        <span class="secret-bar__text" data-i18n="secretBar_text"
+          >Wygląda na hasło lub klucz. Notatki nie są szyfrowane.</span
+        >
+        <button
+          id="secret-bar-mask"
+          type="button"
+          class="secret-bar__btn"
+          data-i18n="secretBar_mask"
+        >
+          Ukryj
+        </button>
+        <button
+          id="secret-bar-keep"
+          type="button"
+          class="secret-bar__btn"
+          data-i18n="secretBar_keep"
+        >
+          Zostaw
+        </button>
+      </div>
 
       <div id="tag-selector">
         <div id="tag-selector-pills"></div>
@@ -957,6 +996,14 @@
               <!-- Wiek ostatniej kopii: storage.local to jedyne miejsce,
                    w którym są notatki (tekst wpisuje panel.js) -->
               <p id="last-export-info" class="last-export"></p>
+              <p
+                id="export-disabled"
+                class="panel-section__hint"
+                data-i18n="policy_exportDisabled"
+                hidden
+              >
+                Eksport wyłączył dział IT.
+              </p>
               <label class="btn btn--block btn--icon-left" id="import-label">
                 <span class="btn__icon icon--file-upload"></span>
                 <span data-i18n="panel_data_import">Importuj dane (JSON)</span>
@@ -987,6 +1034,22 @@
                 >Poranne podsumowanie o 9:00</span
               >
             </label>
+            <!-- Czyta background.js (uiSettings.privateNotifications). Dział IT
+                 może to wymusić polityką — policy.js. -->
+            <label class="panel-toggle">
+              <input type="checkbox" id="private-notifications-toggle" />
+              <span data-i18n="panel_reminders_private"
+                >Nie pokazuj tytułów zadań w powiadomieniach</span
+              >
+            </label>
+            <p
+              id="private-notifications-forced"
+              class="panel-section__hint"
+              data-i18n="policy_forced"
+              hidden
+            >
+              Ustawione przez dział IT.
+            </p>
           </section>
 
           <section class="panel-section">
@@ -1703,13 +1766,13 @@
                 >
               </li>
               <li>
-                <code>-[ ]</code
+                <code>- [ ]</code
                 ><span data-i18n="shortcuts_markdown_checklist"
                   >→ Lista zadań</span
                 >
               </li>
               <li>
-                <code>-[x]</code
+                <code>- [x]</code
                 ><span data-i18n="shortcuts_markdown_checklist_done"
                   >→ Lista zadań (zaznaczone)</span
                 >
@@ -1721,6 +1784,10 @@
               <li>
                 <code>---</code
                 ><span data-i18n="shortcuts_markdown_hr">→ Separator</span>
+              </li>
+              <li>
+                <code>| a | b |</code
+                ><span data-i18n="shortcuts_markdown_table">→ Tabela (po Enter)</span>
               </li>
               <li>
                 <code>```</code
@@ -1741,27 +1808,27 @@
                 >
               </li>
               <li>
-                <code>&gt;[!NOTE]</code
+                <code>&gt; [!NOTE]</code
                 ><span data-i18n="shortcuts_markdown_callout_note">→ Note</span>
               </li>
               <li>
-                <code>&gt;[!TIP]</code
+                <code>&gt; [!TIP]</code
                 ><span data-i18n="shortcuts_markdown_callout_tip">→ Tip</span>
               </li>
               <li>
-                <code>&gt;[!IMPORTANT]</code
+                <code>&gt; [!IMPORTANT]</code
                 ><span data-i18n="shortcuts_markdown_callout_important"
                   >→ Important</span
                 >
               </li>
               <li>
-                <code>&gt;[!WARNING]</code
+                <code>&gt; [!WARNING]</code
                 ><span data-i18n="shortcuts_markdown_callout_warning"
                   >→ Warning</span
                 >
               </li>
               <li>
-                <code>&gt;[!CAUTION]</code
+                <code>&gt; [!CAUTION]</code
                 ><span data-i18n="shortcuts_markdown_callout_caution"
                   >→ Caution</span
                 >
@@ -2168,13 +2235,13 @@
                     >
                   </li>
                   <li>
-                    <code>-[ ]</code
+                    <code>- [ ]</code
                     ><span data-i18n="shortcuts_markdown_checklist"
                       >→ Lista zadań</span
                     >
                   </li>
                   <li>
-                    <code>-[x]</code
+                    <code>- [x]</code
                     ><span data-i18n="shortcuts_markdown_checklist_done"
                       >→ zaznaczone</span
                     >
@@ -2188,6 +2255,10 @@
                     ><span data-i18n="shortcuts_markdown_hr">→ Separator</span>
                   </li>
                   <li>
+                    <code>| a | b |</code
+                    ><span data-i18n="shortcuts_markdown_table">→ Tabela (po Enter)</span>
+                  </li>
+                  <li>
                     <code>[tekst](url)</code
                     ><span data-i18n="shortcuts_markdown_link">→ Link</span>
                   </li>
@@ -2196,17 +2267,17 @@
                     ><span data-i18n="shortcuts_markdown_code">→ Kod inline</span>
                   </li>
                   <li>
-                    <code>&gt;[!NOTE]</code
+                    <code>&gt; [!NOTE]</code
                     ><span data-i18n="shortcuts_markdown_callout_note"
                       >→ Note</span
                     >
                   </li>
                   <li>
-                    <code>&gt;[!TIP]</code
+                    <code>&gt; [!TIP]</code
                     ><span data-i18n="shortcuts_markdown_callout_tip">→ Tip</span>
                   </li>
                   <li>
-                    <code>&gt;[!WARNING]</code
+                    <code>&gt; [!WARNING]</code
                     ><span data-i18n="shortcuts_markdown_callout_warning"
                       >→ Warning</span
                     >

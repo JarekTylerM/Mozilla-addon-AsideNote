@@ -19,6 +19,24 @@ Tu po kolei zapisujemy, co się zmienia w dodatku. Zwykłymi słowami — tak,
 
 ### Nowe
 
+- **Tabele.** Napisz `| Pole | Typ |` i wciśnij Enter albo wybierz „Tabela”
+  z menu `/`. Tab przechodzi do następnej komórki, Enter schodzi niżej
+  i dokłada wiersz, a Enter w pustym wierszu wychodzi pod tabelę. Pasek na
+  dole dodaje i usuwa wiersze oraz kolumny. Tabelę możesz też wkleić:
+  z ClickUp, Excela, Markdown albo prosto z wyniku zapytania SQL.
+
+- **Uprzedzenie o długiej notatce.** Gdy notatka zbliża się do 50 KB, zobaczysz
+  to pod nią, zanim cokolwiek przestanie się zapisywać.
+
+- **Podpowiedź przy wklejonym haśle.** Zdarzy się wkleić hasło albo klucz
+  razem z resztą tekstu? Pod notatką pojawi się spokojny pasek. „Ukryj”
+  zamieni hasło na kropki (Ctrl+Z cofa), „Zostaw” schowa pasek. Nic nie jest
+  blokowane i nic nie opuszcza komputera.
+
+- **Powiadomienia bez tytułów.** W Ustawieniach → Ogólne → Przypomnienia
+  zaznacz „Nie pokazuj tytułów zadań w powiadomieniach”. Przypomnienie nadal
+  przyjdzie, ale nikt obok nie przeczyta, czego dotyczy.
+
 - **Szukanie w notatce.** Otwórz notatkę i wciśnij Ctrl+F (albo Alt+F).
   Wpisz słowo — każde miejsce, w którym występuje, podświetli się na żółto.
   Strzałkami ↑ ↓ obok pola (albo Enterem) przeskakujesz między nimi.
@@ -77,6 +95,27 @@ Tu po kolei zapisujemy, co się zmienia w dodatku. Zwykłymi słowami — tak,
   pierwotnej postaci.
 
 ### Wygodniej
+
+- **Markdown działa tak, jak go piszesz.** `- [ ] zadanie` od razu daje pole
+  do odhaczenia, ```` ```js ```` i Enter otwiera blok kodu, a `> [!TIP]` ramkę.
+  Doszły też `+ `, `1) ` i `#### `.
+
+- **Zaznacz i wciśnij znak.** Zaznaczony tekst + `` ` `` daje kod, + * pochylenie,
+  + ** pogrubienie, + ~ przekreślenie. Wcześniej znak kasował zaznaczenie.
+
+- **Łatwiej wyjść z cytatu.** Wystarczy Enter w pustej linii, jak w liście.
+  Strzałka w dół wychodzi też z cytatu, kodu i tabeli na końcu notatki.
+
+- **Od razu widać, co ważne.** Złota jest już tylko gwiazdka. Zadanie
+  „w trakcie” ma zielony pasek i jako jedyne pogrubiony tytuł, a data, która
+  minęła, jest wyraźniejsza. Tagi na liście to teraz mała kolorowa kropka
+  z nazwą, więc nie odciągają wzroku od tytułów.
+
+- **Spokojniejszy wygląd.** Lista nie jest już pocięta na paski: wpisy
+  grupują odstępy, a tytuły i tagi stoją w jednej linii. Na tytuł jest też
+  więcej miejsca. Ramki w notatkach (np. „Ostrzeżenie”) mają polskie podpisy
+  i zwykłe pismo zamiast pochyłego, a w ciemnym motywie widać wreszcie
+  ptaszek przy odhaczonym punkcie.
 
 - **Kosz niczego sam nie wyrzuca.** Usunięta notatka albo zadanie zostaje
   w koszu, dopóki tego nie usuniesz. Wcześniej wpisy znikały po 30 dniach,
@@ -241,6 +280,17 @@ Tu po kolei zapisujemy, co się zmienia w dodatku. Zwykłymi słowami — tak,
   przeglądarce na pół ekranu.
 
 ### Naprawione
+
+- Spacja po `**pogrubieniu**` nie znika, a dalszy tekst nie jest pogrubiony.
+- `> cytat` nie wciąga już akapitu, który stoi nad nim.
+- Lista zaczęta tuż pod kreską `---` nie czyści całej notatki.
+- `2*3*4` zostaje działaniem, a nie pochyłą trójką.
+- Backspace pod separatorem usuwa sam separator, a akapit zostaje cały.
+- Komentarz `# …` wpisany w bloku kodu nie kasuje już notatki.
+- Tab w bloku kodu wcina linię (Shift+Tab cofa), zamiast uciekać na przyciski.
+- Kod nałożony na kilka akapitów naraz zostaje w tych akapitach.
+- Ctrl+Z po pogrubieniu cofa samo pogrubienie, a nie też wpisany tekst.
+- Ctrl+Z działa od pierwszego naciśnięcia także wtedy, gdy zostaje pusta linia.
 
 - **Wklejanie do cytatu.** Tekst wklejony do cytatu zostaje w cytacie,
   zamiast lądować pod nim. Lista zamienia się w linie „• Mleko”, „• Chleb”.

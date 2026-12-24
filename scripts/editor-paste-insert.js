@@ -23,10 +23,26 @@ import {
   _splitBlockAtCaret,
   _splitListItemKeepingNested,
 } from './editor-selection.js';
+import {
+  addColumnAfter,
+  addRowAfter,
+  cellAt,
+  cellOf,
+  cellPos,
+  cellsOf,
+  fixCell,
+  flattenCell,
+  isCellEmpty,
+  rowAsInline,
+  rowsOf,
+  selectedCells,
+  tableOf,
+} from './editor-table.js';
 
 /** Bloki najwyższego poziomu, które może zawierać wklejka. */
 const BLOCK = new Set([
   'UL', 'OL', 'P', 'H1', 'H2', 'H3', 'BLOCKQUOTE', 'PRE', 'DIV', 'HR', 'DETAILS',
+  'TABLE',
 ]);
 /** Wklejka złożona tylko z tych bloków może dołączyć do listy jako punkty. */
 const LIST_MERGEABLE = new Set(['UL', 'OL', 'P', 'H1', 'H2', 'H3']);
@@ -113,7 +129,19 @@ export function insertPastedHTML(editor, content) {
   if (!nodes.length) return false;
 
   const range = sel.getRangeAt(0);
-  range.deleteContents();
+  // Zwykłe usunięcie zaznaczenia przez kilka komórek rozrywa tabelę
+  const picked = selectedCells(range);
+  if (picked) {
+    clearCells(picked, range);
+  } else {
+    range.deleteContents();
+  }
+
+  const cell = cellOf(range.startContainer);
+  if (cell && editor.contains(cell)) {
+    _insertIntoCell(cell, range, nodes, sel);
+    return true;
+  }
 
   let hasBlock = nodes.some(_isBlock);
   if (hasBlock) {
@@ -164,6 +192,78 @@ export function insertPastedHTML(editor, content) {
     _insertAfterTopLevel(editor, range, blocks, sel);
   }
   return true;
+}
+
+/**
+ * Opróżnia komórki i stawia zakres na początku pierwszej.
+ * @param {Element[]} cells @param {Range} range
+ */
+export function clearCells(cells, range) {
+  for (const c of cells) {
+    c.replaceChildren();
+    fixCell(c);
+  }
+  range.setStart(cells[0], 0);
+  range.collapse(true);
+}
+
+/**
+ * Wklejka do komórki. Tabela rozlewa się na komórki w prawo i w dół (jak
+ * w arkuszu), dokładając brakujące. Inne bloki stają się liniami komórki.
+ * @param {HTMLTableCellElement} cell @param {Range} range @param {Node[]} nodes @param {Selection} sel
+ */
+function _insertIntoCell(cell, range, nodes, sel) {
+  const blocks = nodes.filter((n) => _isEl(n) || (n.textContent ?? '').trim());
+  const only = blocks[0];
+  if (blocks.length === 1 && _isEl(only) && only.tagName === 'TABLE') {
+    const table = tableOf(cell);
+    const { x: x0, y: y0 } = cellPos(cell);
+    let last = cell;
+    rowsOf(only).forEach((row, dy) => {
+      const rows = rowsOf(table);
+      if (y0 + dy >= rows.length) addRowAfter(rows[rows.length - 1]);
+      cellsOf(row).forEach((src, dx) => {
+        const width = cellsOf(rowsOf(table)[0]).length;
+        if (x0 + dx >= width && !addColumnAfter(table, width - 1)) return;
+        const target = cellAt(table, y0 + dy, x0 + dx);
+        if (!target) return;
+        target.replaceChildren(...Array.from(src.childNodes));
+        fixCell(target);
+        last = target;
+      });
+    });
+    _caretAtEnd(last, sel);
+    return;
+  }
+
+  const box = document.createElement('div');
+  box.append(...nodes);
+  // Kod, cytat i tabela wśród innych bloków też muszą zejść do linii
+  for (const t of Array.from(box.querySelectorAll('table'))) {
+    t.replaceWith(...rowsOf(t).map((r) => {
+      const p = document.createElement('p');
+      p.append(...rowAsInline(r, document));
+      return p;
+    }));
+  }
+  for (const b of Array.from(box.querySelectorAll('pre, blockquote, details, summary'))) {
+    const d = document.createElement('div');
+    d.append(...Array.from(b.childNodes));
+    b.replaceWith(d);
+  }
+  box.querySelectorAll('hr').forEach((h) => h.remove());
+  const inline = flattenCell(box, document);
+  if (!inline.length) return;
+
+  if (isCellEmpty(cell)) {
+    cell.replaceChildren();
+    range.setStart(cell, 0);
+    range.collapse(true);
+  }
+  const frag = document.createDocumentFragment();
+  frag.append(...inline);
+  range.insertNode(frag);
+  _caretAfter(inline[inline.length - 1], sel);
 }
 
 /* ── Warianty wstawiania ──────────────────────────────────────── */
@@ -338,6 +438,10 @@ function _quoteLines(blocks, separate, indent = '') {
   for (const b of blocks) {
     const tag = b.tagName;
     if (tag === 'HR') continue;
+    if (tag === 'TABLE') {
+      for (const row of rowsOf(b)) para(rowAsInline(row, document), true);
+      continue;
+    }
     if (tag === 'UL' || tag === 'OL') {
       const checklist = b.getAttribute('data-list') === 'checklist';
       let n = 0;
@@ -611,6 +715,12 @@ function _caretAfter(node, sel) {
 function _caretAtEnd(el, sel) {
   let t = el;
   for (;;) {
+    if (t.tagName === 'TABLE') {
+      const row = rowsOf(t).at(-1);
+      const cell = row ? cellsOf(row).at(-1) : null;
+      if (!cell) break;
+      t = cell;
+    }
     const last = t.lastElementChild;
     if (!last) break;
     if (/^(UL|OL|BLOCKQUOTE|DETAILS)$/.test(t.tagName)) t = last;

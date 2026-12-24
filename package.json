@@ -1,16 +1,19 @@
 {
   "scripts": {
     "test": "node tests/run.mjs",
+    "test:fuzz": "node tools/fuzz-editor.mjs",
+    "test:firefox": "node tools/firefox-smoke.mjs",
     "typecheck": "tsc",
     "build": "node build.mjs",
     "build:dev": "node build.mjs --dev",
+    "build:workstation": "node build.mjs --workstation",
     "build:self": "node build.mjs --self",
     "build:chromium": "node build.mjs --target=chromium",
     "build:chromium:dev": "node build.mjs --target=chromium --dev"
   },
   "devDependencies": {
     "@types/firefox-webext-browser": "^143.0.0",
-    "jsdom": "26.1.0",
+    "jsdom": "^31.3.0",
     "prettier": "3.8.3",
     "typescript": "^6.0.3"
   },

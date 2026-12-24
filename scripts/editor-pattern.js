@@ -70,6 +70,9 @@ export function findEscapedMarker(textBefore, key) {
 export function findInlinePattern(textBefore, key) {
   const hit = _findInlinePatternRaw(textBefore, key);
   if (!hit) return null;
+  // Jak w CommonMark: marker przylega do treści. "a ** b ** c" to nie
+  // pogrubienie. Kod może zaczynać się spacją.
+  if (hit.tag !== 'code' && /^\s|\s$/.test(hit.content)) return null;
   return _isEscapedAt(textBefore, hit.openIdx) ? null : hit;
 }
 
@@ -89,7 +92,8 @@ function _findInlinePatternRaw(textBefore, key) {
       return { content: m[1], openIdx: m.index ?? 0, markerLen: 2, tag: 'strong' };
     }
     // *italic* — trigger: '*', textBefore = "*treść" (brak ** w treści)
-    m = textBefore.match(/(?:^|[^*])\*([^*\n]{1,300})$/);
+    // Nie po literze ani cyfrze: "2*3*4" i "plik*.log*" to nie kursywa
+    m = textBefore.match(/(?:^|[^*\p{L}\p{N}])\*([^*\n]{1,300})$/u);
     if (m) {
       const openIdx = (m.index ?? 0) + m[0].length - m[1].length - 1;
       return { content: m[1], openIdx, markerLen: 1, tag: 'em' };

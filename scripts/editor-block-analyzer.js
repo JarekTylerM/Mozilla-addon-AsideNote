@@ -26,11 +26,11 @@
  * @returns {{ trigger: string, ...params } | null}
  *
  * Triggery:
- *   checklist     -[ ]  lub  -[x]
- *   heading       # | ## | ###
- *   bullet        -  lub  *
- *   ordered       1.
- *   callout       >[!NOTE] itp.
+ *   checklist     -[ ]  |  [ ]  |  [x]  (także w świeżym punkcie: "- " + "[ ] ")
+ *   heading       # … ###### (od czwartego poziomu jak ###)
+ *   bullet        - | * | +
+ *   ordered       1. | 1)
+ *   callout       >[!NOTE] albo [!NOTE] w świeżym cytacie
  *   code-block    ```
  *   blockquote    >
  */
@@ -38,24 +38,25 @@
 export function detectSpaceTrigger(blockText, textBefore) {
   const text = textBefore.trim();
 
-  // Checklist: -[ ] lub -[x]/-[X]
-  if (/^-\[ \]$/.test(text)) return { trigger: 'checklist', checked: false };
-  if (/^-\[[xX]\]$/.test(text)) return { trigger: 'checklist', checked: true };
+  // Checklist: -[ ] i [ ]. Zwykły zapis "- [ ] " też tu trafia: "- " robi
+  // punkt, a w nim zostaje do rozpoznania samo "[ ]".
+  const box = text.match(/^[-*+]?\[( |x|X)?\]$/);
+  if (box) return { trigger: 'checklist', checked: (box[1] ?? ' ') !== ' ' };
 
-  // Nagłówki: # / ## / ###
-  const hMatch = text.match(/^(#{1,3})$/);
-  if (hMatch) return { trigger: 'heading', level: hMatch[1].length };
+  // Nagłówki: # / ## / ###, głębsze jak ### (tak samo przy wklejaniu)
+  const hMatch = text.match(/^(#{1,6})$/);
+  if (hMatch) return { trigger: 'heading', level: Math.min(3, hMatch[1].length) };
 
-  // Bullet list: - lub *
-  if (/^[-*]$/.test(text)) return { trigger: 'bullet' };
+  // Bullet list: - * +
+  if (/^[-*+]$/.test(text)) return { trigger: 'bullet' };
 
   // Numerowana lista: dowolna cyfra + kropka
-  const orderedMatch = text.match(/^(\d+)\.$/);
+  const orderedMatch = text.match(/^(\d{1,4})[.)]$/);
   if (orderedMatch)
     return { trigger: 'ordered', start: parseInt(orderedMatch[1], 10) };
 
   // Callout blocks: >[!NOTE] itp.
-  const calloutMatch = text.match(/^>\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]$/i);
+  const calloutMatch = text.match(/^>?\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]$/i);
   if (calloutMatch)
     return { trigger: 'callout', type: calloutMatch[1].toLowerCase() };
 
@@ -93,7 +94,6 @@ export function detectSpaceTrigger(blockText, textBefore) {
  *   bqLineEmpty      {boolean} bieżąca linia w blockquote pusta
  *   bqIsLastBlock    {boolean} jest ostatnim blokiem w blockquote
  *   bqHasTextAfter   {boolean} za kursorem jest treść linii cytatu
- *   bqPrevEmpty      {boolean} poprzedni blok w blockquote pusty
  *   isHrTrigger      {boolean} blok zawiera dokładnie "---"
  *
  * @returns {{ action: string, ...params }}
@@ -120,7 +120,6 @@ export function detectSpaceTrigger(blockText, textBefore) {
  * @property {boolean} bqLineEmpty
  * @property {boolean} bqIsLastBlock
  * @property {boolean} [bqHasTextAfter]
- * @property {boolean} bqPrevEmpty
  * @property {boolean} isHrTrigger
  * @property {boolean} hasTrailingSpaces
  */
@@ -148,7 +147,6 @@ export function decideEnterAction(ctx) {
     bqLineEmpty,
     bqIsLastBlock,
     bqHasTextAfter,
-    bqPrevEmpty,
     isHrTrigger,
     hasTrailingSpaces,
   } = ctx;
@@ -201,7 +199,9 @@ export function decideEnterAction(ctx) {
 
   // ── Blockquote ────────────────────────────────────────────────
   if (inBlockquote) {
-    if (bqLineEmpty && bqIsLastBlock && bqPrevEmpty)
+    // Enter w pustej ostatniej linii wychodzi — jak w liście. Wcześniej
+    // cytat jako jedyny wymagał dwóch pustych linii.
+    if (bqLineEmpty && bqIsLastBlock)
       return { action: 'blockquote-exit' };
     if (bqHasTextAfter) return { action: 'blockquote-split' };
     return { action: 'blockquote-new-para' };

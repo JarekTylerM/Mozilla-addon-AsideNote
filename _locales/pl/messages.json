@@ -1656,7 +1656,7 @@
     "message": "Lista zadań"
   },
   "toolbar_checklist_title": {
-    "message": "Lista zadań · -[ ] + spacja"
+    "message": "Lista zadań · - [ ] + spacja"
   },
   "toolbar_clearFormat": {
     "message": "Wyczyść formatowanie"
@@ -2201,5 +2201,62 @@
   },
   "editor_dragHandle_line": {
     "message": "Przeciągnij, aby przenieść tę linię — w cytacie albo poza niego · Alt+↑/↓. Cały cytat złapiesz uchwytem przy samej krawędzi notatki"
+  },
+  "secretBar_text": {
+    "message": "Wygląda na hasło lub klucz. Notatki nie są szyfrowane."
+  },
+  "secretBar_mask": {
+    "message": "Ukryj"
+  },
+  "secretBar_keep": {
+    "message": "Zostaw"
+  },
+  "panel_reminders_private": {
+    "message": "Nie pokazuj tytułów zadań w powiadomieniach"
+  },
+  "policy_forced": {
+    "message": "Ustawione przez dział IT."
+  },
+  "policy_exportDisabled": {
+    "message": "Eksport wyłączył dział IT."
+  },
+  "notif_private_body": {
+    "message": "Otwórz AsideNotes, żeby zobaczyć zadania."
+  },
+  "slash_cmd_table": {
+    "message": "Tabela"
+  },
+  "shortcuts_markdown_table": {
+    "message": "→ Tabela (po Enter)"
+  },
+  "tableBar_row": {
+    "message": "Wiersz"
+  },
+  "tableBar_col": {
+    "message": "Kolumna"
+  },
+  "tableBar_rowAdd": {
+    "message": "Dodaj wiersz poniżej"
+  },
+  "tableBar_rowRemove": {
+    "message": "Usuń wiersz"
+  },
+  "tableBar_colAdd": {
+    "message": "Dodaj kolumnę po prawej"
+  },
+  "tableBar_colRemove": {
+    "message": "Usuń kolumnę"
+  },
+  "tableBar_remove": {
+    "message": "Usuń tabelę"
+  },
+  "validation_contentNearLimit": {
+    "message": "Notatka zbliża się do limitu $MAX$ KB. Dalszy ciąg najlepiej pisać w nowej.",
+    "placeholders": {
+      "max": {
+        "content": "$1",
+        "example": "50"
+      }
+    }
   }
 }

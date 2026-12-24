@@ -49,6 +49,9 @@ import {
   applyTitleEdit,
 } from "./notes.js";
 import { titleEditChanges } from "./quick-capture-core.js";
+import { hasSecret } from "./secret-scan.js";
+import { initSecretBar } from "./secret-bar.js";
+import { loadPolicy } from "./policy.js";
 import { nextFocusId } from "./list-focus.js";
 import { bucketFor, dayKey, msUntilNextDay } from "./note-sections.js";
 
@@ -60,7 +63,6 @@ import {
   prefillFind,
 } from "./editor.js";
 import {
-  openPanel,
   closePanel,
   initTagSelector,
   initShortcutsFilter,
@@ -71,6 +73,7 @@ import {
   initDataActions,
   togglePanel,
   initUiSettings,
+  applyPolicy,
   updateStorageUsage,
 } from "./panel.js";
 import { scheduleAlarm, clearAlarm, rescheduleAll } from "./alarms.js";
@@ -86,9 +89,8 @@ import {
   updateDueDisplay,
 } from "./date-picker.js";
 import {
-  validateText,
   MAX_TITLE_LEN,
-  MAX_CONTENT_LEN,
+  MAX_CONTENT_LEN, contentSizeLevel,
   isValidId,
 } from "./sanitize.js";
 import * as undo from "./undo.js";
@@ -152,8 +154,9 @@ Promise.all([
   loadFocusId(),
   loadUiSettings(),
   loadDeletedNotes(),
+  loadPolicy(),
 ]).then(
-  ([notes, tags, collapsed, prefs, focusId, uiSettings, deletedNotes]) => {
+  ([notes, tags, collapsed, prefs, focusId, uiSettings, deletedNotes, policy]) => {
     state.notes = notes;
     tagState.tags = tags;
     state.collapsedSections = collapsed;
@@ -174,6 +177,8 @@ Promise.all([
 
     rescheduleAll(state.notes);
     initUiSettings(uiSettings);
+    applyPolicy(policy, uiSettings);
+    initSecretBar();
     renderList();
     document.getElementById("main-view")?.classList.add("is-ready");
     updateStorageUsage();
@@ -574,22 +579,25 @@ const contentError = /** @type {HTMLElement|null} */ (
   document.getElementById("content-error")
 );
 
-document.addEventListener("noteContentTruncated", () => {
+document.addEventListener("noteContentSize", (e) => {
   if (!contentError) return;
-  contentError.textContent = t("validation_contentTooLong", [
-    String(Math.floor(MAX_CONTENT_LEN / 1000)),
-  ]);
-  contentError.hidden = false;
-});
-
-// Komunikat znika, gdy treść wróci pod limit albo przy zmianie notatki
-editor.addEventListener("input", () => {
-  if (contentError && !contentError.hidden && editor.innerHTML.length <= MAX_CONTENT_LEN) {
-    contentError.hidden = true;
-  }
+  const level = contentSizeLevel(/** @type {CustomEvent} */ (e).detail.length);
+  // Tylko przy zmianie: role="alert" czyta komunikat przy każdym wpisaniu,
+  // a zapis odpala się co chwilę w trakcie pisania
+  if (contentError.dataset.level === level) return;
+  contentError.dataset.level = level;
+  contentError.hidden = level === "ok";
+  if (level === "ok") return;
+  contentError.classList.toggle("validation-error--notice", level === "near");
+  contentError.textContent = t(
+    level === "near" ? "validation_contentNearLimit" : "validation_contentTooLong",
+    [String(Math.floor(MAX_CONTENT_LEN / 1000))],
+  );
 });
 document.addEventListener("noteSelected", () => {
-  if (contentError) contentError.hidden = true;
+  if (!contentError) return;
+  contentError.hidden = true;
+  delete contentError.dataset.level;
 });
 
 /* ── Nagłówek notatki: checkbox, symbole, menu ⋮ ─ */
@@ -928,7 +936,10 @@ function _updateQcPreview(raw) {
     return;
   }
 
-  _renderPreview(_qcPreview, description);
+  _renderPreview(_qcPreview, {
+    text: description.text,
+    hint: hasSecret(raw) ? t("secretBar_text") : description.hint,
+  });
   _qcPreview.dataset.type = description.type;
 }
 

@@ -62,7 +62,7 @@
   width: 100%;
   padding: 5px 8px;
   font-size: var(--text-base);
-  background: var(--surface);
+  background: var(--field);
   border: 1.5px solid var(--border);
   border-radius: var(--radius-md);
   color: var(--text);
@@ -84,7 +84,8 @@
 .btn {
   padding: 5px 10px;
   font-size: var(--text-md);
-  background: var(--surface);
+  font-weight: 500;
+  background: var(--field);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   color: var(--text-2);
@@ -180,13 +181,14 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 6px 10px;
-  background: var(--surface);
+  /* Podpis nad grupą, nie belka: grupę wyznacza odstęp. Belki z ramkami
+     co 2–3 wiersze cięły listę na paski i ciągnęły wzrok mocniej niż wpisy. */
+  padding: 10px 10px 4px;
+  background: none;
   border: none;
-  border-bottom: 1px solid var(--border);
   font-size: var(--text-xs);
   font-weight: 600;
-  color: var(--text-2);
+  color: var(--text-3);
   text-transform: uppercase;
   letter-spacing: .05em;
   cursor: pointer;
@@ -227,10 +229,10 @@
   opacity: .6;
 }
 
-/* Sekcja "Do nadrobienia" — licznik czytelny także po zwinięciu. Złoty, nie
-   czerwony: ma przypominać bez presji, jak stany "ważne" i "w trakcie". */
+/* Sekcja "Do nadrobienia" — licznik czytelny także po zwinięciu. Pełny
+   kontrast zamiast koloru: ma przypominać bez presji. */
 .section-header--alert .section-header__count {
-  color: var(--gold-text);
+  color: var(--text);
   font-weight: 600;
   opacity: 1;
 }
@@ -245,6 +247,10 @@
   padding: 2px 4px;
   margin-top: 2px;
 }
+/* Uprzedzenie, a nie błąd: nic jeszcze nie przepadło */
+.validation-error--notice {
+  color: var(--callout-warning-title);
+}
 
 /* ──────────────────────────────────────────────
    .panel-toggle — checkbox row w panelu
@@ -252,15 +258,21 @@
 
 .panel-toggle {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
+  line-height: var(--lh-tight);
   gap: 8px;
   font-size: var(--text-md);
   color: var(--text-2);
   cursor: pointer;
   user-select: none;
 }
+.panel-toggle + .panel-toggle {
+  margin-top: 10px;
+}
+/* Pole przy pierwszej linii opisu, także gdy opis się zawija */
 .panel-toggle input[type="checkbox"] {
-  margin: 0;
+  flex: none;
+  margin: 2px 0 0;
   cursor: pointer;
   accent-color: var(--accent);
 }

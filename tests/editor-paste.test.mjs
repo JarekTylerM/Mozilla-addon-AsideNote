@@ -95,13 +95,14 @@ test('h4–h6 → h3; dt/dd → akapity', () => {
   );
 });
 
-test('prosta tabela → wiersz jako "komórka | komórka", nagłówki pogrubione', () => {
+test('tabela z danymi zostaje tabelą', () => {
   const out = clean(
     '<table><thead><tr><th>Parametr</th><th>Wartość</th></tr></thead>' +
       '<tbody><tr><td>Ciśnienie</td><td><b>6 bar</b></td></tr></tbody></table>',
   );
   expect(out).toBe(
-    '<p><strong>Parametr</strong> | <strong>Wartość</strong></p><p>Ciśnienie | <b>6 bar</b></p>',
+    '<table><tbody><tr><th>Parametr</th><th>Wartość</th></tr>' +
+      '<tr><td>Ciśnienie</td><td><b>6 bar</b></td></tr></tbody></table>',
   );
 });
 
